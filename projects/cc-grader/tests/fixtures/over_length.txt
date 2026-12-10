@@ -1,0 +1,57 @@
+Morning Brief - Wednesday, December 9, 2026
+
+## Today
+- Finish the retrieval write-up draft before noon.
+- Review two open pull requests.
+
+- Note 1: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 2: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 3: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 4: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 5: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 6: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 7: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 8: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 9: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 10: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 11: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 12: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 13: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 14: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 15: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 16: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 17: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 18: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 19: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 20: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 21: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 22: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 23: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 24: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 25: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 26: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 27: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 28: the quarterly planning notes describe several follow-up items that need a short reply this week.
+- Note 29: the quarterly planning notes describe several follow-up items that need a short reply this week.
+
+## Calendar
+- 10:00 Study group (example.com invite)
+- 15:30 Office hours
+
+## Markets
+- S&P 500: 6,012.40 (+0.3%), source: Example Market Data, 07:05 PT
+- 10-year yield: 4.12%, source: Example Rates Feed, 07:05 PT
+- Bitcoin: UNAVAILABLE (feed timed out)
+
+## Workers
+- Morning Brief: OK
+- Weekly Review: NOT STARTED (first run 2026-12-13)
+- Inbox Sweeper: FAILED (first run 2026-12-01)
+
+Self-check: 9/9
+Read: 3 minutes
+Friction: none
+--- end of email ---
+
+## Drill
+Drill outline: three retrieval questions on chunk overlap.
