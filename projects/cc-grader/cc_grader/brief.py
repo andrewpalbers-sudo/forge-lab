@@ -1,0 +1,55 @@
+"""Split a Morning Brief into its parts: title, sections, email-bound text and closing lines."""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+EMAIL_END = "--- end of email ---"  # everything after this line stays out of the email
+_HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
+
+
+@dataclass
+class Brief:
+    title: str
+    email_lines: list[str]
+    sections: dict[str, list[str]] = field(default_factory=dict)  # heading -> body lines, email part only
+    section_order: list[str] = field(default_factory=list)
+    rest_lines: list[str] = field(default_factory=list)
+
+    @property
+    def email_text(self) -> str:
+        return "\n".join(self.email_lines)
+
+    def closing_lines(self, n: int = 3) -> list[str]:
+        return [l.strip() for l in self.email_lines if l.strip()][-n:]
+
+
+def _split_email(lines: list[str]) -> tuple[list[str], list[str]]:
+    for i, line in enumerate(lines):
+        if line.strip().lower() == EMAIL_END:
+            return lines[:i], lines[i + 1:]
+    return lines, []
+
+
+def _sections(lines: list[str]) -> tuple[dict[str, list[str]], list[str]]:
+    sections: dict[str, list[str]] = {}
+    order: list[str] = []
+    current: str | None = None
+    for line in lines:
+        m = _HEADING.match(line.strip())
+        if m:
+            current = m.group(1).strip()
+            order.append(current)
+            sections.setdefault(current, [])
+        elif current is not None:
+            sections[current].append(line)
+    return sections, order
+
+
+def parse_brief(text: str) -> Brief:
+    lines = text.replace("\r\n", "\n").split("\n")
+    email, rest = _split_email(lines)
+    first = next((i for i, l in enumerate(email) if l.strip()), None)
+    title = email[first].strip() if first is not None else ""
+    sections, order = _sections(email[first + 1:] if first is not None else [])
+    return Brief(title=title, email_lines=email, sections=sections, section_order=order, rest_lines=rest)

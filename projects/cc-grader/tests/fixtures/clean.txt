@@ -1,0 +1,27 @@
+Morning Brief - Wednesday, December 9, 2026
+
+## Today
+- Finish the retrieval write-up draft before noon.
+- Review two open pull requests.
+
+## Calendar
+- 10:00 Study group (example.com invite)
+- 15:30 Office hours
+
+## Markets
+- S&P 500: 6,012.40 (+0.3%), source: Example Market Data, 07:05 PT
+- 10-year yield: 4.12%, source: Example Rates Feed, 07:05 PT
+- Bitcoin: UNAVAILABLE (feed timed out)
+
+## Workers
+- Morning Brief: OK
+- Weekly Review: NOT STARTED (first run 2026-12-13)
+- Inbox Sweeper: FAILED (first run 2026-12-01)
+
+Self-check: 8/9 (B6 PASS, B9 FAIL - one link not checked)
+Read: 3 minutes
+Friction: none
+--- end of email ---
+
+## Drill
+Drill outline: three retrieval questions on chunk overlap.
