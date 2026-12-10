@@ -87,6 +87,8 @@ def check_paths(files: list[str], kind: str, report: Report) -> None:
             report.fail(f"protected path changed: {f}")
         if kind == "scout" and not matches(f, SCOUT_ALLOWED):
             report.fail(f"scout PR may only change {', '.join(SCOUT_ALLOWED)}: {f}")
+        if kind == "build" and f in ("TASK.md", "PROGRESS.md", "BACKLOG.md"):
+            report.fail(f"build PR must not edit {f}; write progress/<date>-<ID>.md instead")
 
 
 def check_size(numstat: str, report: Report) -> None:
