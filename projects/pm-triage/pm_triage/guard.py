@@ -12,7 +12,8 @@ Per open order, in order of severity:
   send a different, insured vendor.
 - hold: the owner is unknown, or the estimate exceeds the owner's approval limit and the
   order is not approved. An emergency (F2's safety rules on the description) is never
-  held for these: it is dispatched with `notify_owner` set and the reason as a notice.
+  held for these: it is dispatched with `notify_owner` set and the reason as a note
+  (unless its vendor is blocked: then nothing goes out, so the owner isn't notified yet).
 - dispatch: otherwise.
 Any open order whose age is more than `stale_days` is flagged `stale`, whatever its
 decision. Closed orders get the decision `closed` and no checks.
@@ -29,7 +30,7 @@ from pathlib import Path
 from .rules import safety_hits
 
 DEFAULT_STALE_DAYS = 7
-_MONEY_RE = re.compile(r"^\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$")
+_MONEY_RE = re.compile(r"^\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$", re.ASCII)
 
 ORDER_COLUMNS = ("order_id", "owner_id", "vendor_id", "description", "estimate", "opened", "status")
 VENDOR_COLUMNS = ("vendor_id", "insurance_expires")

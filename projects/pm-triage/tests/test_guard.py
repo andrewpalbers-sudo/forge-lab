@@ -210,3 +210,9 @@ def test_unused_vendor_with_bad_date_is_bad_input(tmp_path: Path) -> None:
     orders = _write(tmp_path, "o.csv", HEADER + "W1,O1,V1,x,10,2026-12-01,open,\n")
     with pytest.raises(GuardInputError, match="vendor V7"):
         run_guard(orders, vendors, OWNERS, AS_OF)
+
+
+def test_non_ascii_digits_are_not_amounts(tmp_path: Path) -> None:
+    orders = _write(tmp_path, "o.csv", HEADER + "W1,O1,V1,x,١٢٣,2026-12-01,open,\n")
+    with pytest.raises(GuardInputError, match="bad amount"):
+        run_guard(orders, VENDORS, OWNERS, AS_OF)
