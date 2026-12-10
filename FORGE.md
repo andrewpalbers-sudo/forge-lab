@@ -49,11 +49,11 @@ Score: **fit** = serves a GOALS target or Andrew's stated scope; **verifiable** 
 4. Before the PR, these must pass, and their real output goes in the PR body: the repo's full tests; doc-assistant's `python scripts/eval_gate.py`; the task's Done check; `python <forge-lab>/scripts/forge_check.py --repo . --base origin/main --head HEAD`.
 5. Ask a fresh subagent that didn't write the code to review the diff against the Done check (`APPROVED` or `NOT APPROVED: <reasons>`). Fix and re-review at most twice.
 6. Push and open the PR titled `[loop] <ID>: <name>`. Bookkeeping goes in one new file on the same branch, `progress/<YYYY-MM-DD>-<ID>.md`, in the PROGRESS entry format below. Don't edit TASK.md or PROGRESS.md in a build PR: shared files make every PR conflict with the next one. (The Scout marks merged tasks and promotes lessons.)
-7. If this run used 10 build-test cycles or fewer, take one more ready task (step 2c) and repeat steps 3-6 on its own branch and PR. At most 2 PRs per run; setup is the expensive part of a run, so share it.
+7. If this run used 10 build-test cycles or fewer, take one more ready task (step 2c) and repeat steps 3-6 on a new branch from origin/main and its own PR. At most 2 PRs per run; setup is the expensive part of a run, so share it.
 Stop when: done; 25 build-test cycles; the same failure 3 times; or a needed resource is unreachable. If unfinished, open a draft PR titled `[loop] BLOCKED <ID>` saying what is needed.
 
 ## Gatekeeper protocol (one run)
-Fast exit first: list open PRs with `gh api` before cloning anything. If no reviewable PR has a commit newer than its latest FORGE-VERDICT, append one line to tonight's report and end.
+Fast exit first: list open PRs with `gh api` before cloning anything. Every verdict comment starts with `Head <sha>`. If no reviewable PR lacks a verdict, and every reviewable PR's current head SHA equals the SHA in its latest verdict, append one line to tonight's newest report and end. Compare SHAs, never dates.
 For each repo, take open, non-draft PRs from `loop/*` or `scout/*` branches without the `needs-andrew` label, oldest first. Fetch main again after every merge. Skip a PR whose head commit already has a `FORGE-VERDICT` comment from you and no newer commit: it is waiting for the Builder.
 1. Fresh clone; fetch `pull/<n>/head`. If it conflicts with main, comment `FORGE-VERDICT: CONFLICT` (the Builder merges main into it next run). A conflict is not a rejection round.
 2. Run `forge_check.py` (`--kind scout` for scout PRs). A protected-path failure gets the `needs-andrew` label; any other failure means changes requested.
@@ -72,7 +72,7 @@ For each repo, take open, non-draft PRs from `loop/*` or `scout/*` branches with
 6. One branch `scout/<YYYY-MM-DD>` per repo you changed; PR titled `[scout] <date>: <n> tasks`, body listing each task with its score reasoning and each lesson promoted.
 
 ## Proposals: how Forge improves its own rules
-Agents can't change protected files, but they can propose it. When the same failure, rejection reason or friction appears at least twice (in progress entries, Gatekeeper verdicts or Forge reports), the Scout may open at most one `proposal/<date>-<slug>` PR per run that changes a protected file (FORGE.md, forge_check.py and its test, a gate script). The body holds: the evidence (links to each occurrence), the change, the risk, and how to revert. It must include a test when it changes code. The Gatekeeper never merges proposal PRs; it lists them for Andrew, who merges or closes them. This is the path from a repeated mistake to a permanent rule.
+Agents can't change protected files, but they can propose it. When the same failure, rejection reason or friction appears at least twice (in progress entries, Gatekeeper verdicts or Forge reports), the Scout may open at most one `proposal/<date>-<slug>` PR per run that changes FORGE.md, forge_check.py and its test, or a gate script. Never `.github/`, `FORGE_PAUSE`, eval data or baselines. The body holds: the evidence (links to each occurrence), the change, the risk, and how to revert. It must include a test when it changes code. The Gatekeeper never merges proposal PRs; it lists them for Andrew, who merges or closes them. This is the path from a repeated mistake to a permanent rule.
 
 ## Progress entry (Builder writes `progress/<date>-<ID>.md`; the Scout merges it into PROGRESS.md)
 ```

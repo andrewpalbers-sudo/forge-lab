@@ -66,10 +66,11 @@ def fetch() -> list[dict]:
     out: list[dict] = []
     for repo in REPOS:
         raw = subprocess.run(
-            ["gh", "api", f"repos/{repo}/pulls?state=all&per_page=100"],
+            ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/pulls?state=all&per_page=100"],
             check=True, capture_output=True, text=True,
         ).stdout
-        out.extend(json.loads(raw))
+        pages = json.loads(raw)
+        out.extend(p for page in pages for p in page)
     return out
 
 
@@ -79,7 +80,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--days", type=int, default=7)
     args = ap.parse_args(argv)
     if args.json:
-        data = json.load(open(args.json))
+        with open(args.json) as fh:
+            data = json.load(fh)
         prs = [p for x in data for p in (x if isinstance(x, list) else [x])]
     else:
         prs = fetch()
