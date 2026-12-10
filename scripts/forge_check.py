@@ -33,9 +33,9 @@ PROTECTED: tuple[str, ...] = (
     "FORGE_PAUSE",
 )
 # Bookkeeping files that don't count toward the size cap.
-BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md", "progress/*.md")
+BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md", "progress/*.md", "SHOWCASE.md")
 # A scout PR may change only these.
-SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progress/*.md")
+SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progress/*.md", "SHOWCASE.md")
 
 MAX_CHANGED_LINES = 1200
 MAX_FILE_BYTES = 1_000_000

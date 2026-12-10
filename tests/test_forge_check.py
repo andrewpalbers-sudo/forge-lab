@@ -172,3 +172,8 @@ def test_build_pr_may_not_edit_shared_bookkeeping(repo: Path, path: str) -> None
     r = fc.run(repo, "main", "HEAD", "build")
     assert not r.ok and any("must not edit" in x for x in r.reasons)
     assert fc.run(repo, "main", "HEAD", "scout").ok
+
+
+def test_scout_may_update_showcase(repo: Path) -> None:
+    commit(repo, "SHOWCASE.md", "# Shipped\n- thing\n")
+    assert fc.run(repo, "main", "HEAD", "scout").ok
