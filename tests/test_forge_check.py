@@ -131,6 +131,36 @@ def test_example_email_allowed(repo: Path) -> None:
     assert fc.run(repo, "main", "HEAD", "build").ok
 
 
-def test_progress_files_do_not_count_toward_size(repo: Path) -> None:
-    commit(repo, "progress/2026-12-10-F1.md", "line\n" * 5000)
+def test_progress_file_is_bookkeeping_but_capped(repo: Path) -> None:
+    commit(repo, "progress/2026-12-10-F1.md", "line\n" * 50)
     assert fc.run(repo, "main", "HEAD", "build").ok
+    commit(repo, "progress/2026-12-10-F2.md", "line\n" * 5000)
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("progress file over" in x for x in r.reasons)
+
+
+def test_code_hidden_in_progress_folder_counts(repo: Path) -> None:
+    commit(repo, "progress/payload.py", "x = 1\n" * (fc.MAX_CHANGED_LINES + 1))
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("too large" in x for x in r.reasons)
+
+
+def test_shallow_clone_is_deepened(tmp_path: Path, repo: Path) -> None:
+    commit(repo, "projects/x/a.py", "x = 1\n")
+    git(repo, "checkout", "-q", "main")
+    commit(repo, "README.md", "newer main\n")
+    clone = tmp_path / "shallow"
+    subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch", f"file://{repo}", str(clone)], check=True)
+    r = fc.run(clone, "origin/main", "origin/feature", "build")
+    assert r.ok, r.reasons
+    assert r.changed_files == ["projects/x/a.py"]
+
+
+def test_unknown_ref_fails_closed(repo: Path) -> None:
+    assert fc.main(["--repo", str(repo), "--base", "main", "--head", "no-such-branch"]) == 1
+
+
+def test_eval_gate_is_protected(repo: Path) -> None:
+    commit(repo, "scripts/eval_gate.py", "FLOOR = 0.0\n")
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("eval_gate" in x for x in r.reasons)

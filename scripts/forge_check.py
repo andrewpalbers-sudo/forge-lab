@@ -26,18 +26,20 @@ PROTECTED: tuple[str, ...] = (
     "CLAUDE.md",
     "scripts/forge_check.py",
     "tests/test_forge_check.py",
+    "scripts/eval_gate.py",
     "evals/baseline.json",
     "evals/sample.jsonl",
     "evals/fixture_corpus/*",
     "FORGE_PAUSE",
 )
 # Bookkeeping files that don't count toward the size cap.
-BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md", "progress/*")
+BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md", "progress/*.md")
 # A scout PR may change only these.
-SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progress/*")
+SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progress/*.md")
 
 MAX_CHANGED_LINES = 1200
 MAX_FILE_BYTES = 1_000_000
+MAX_PROGRESS_FILE_LINES = 200
 
 SECRET_PATTERNS: tuple[tuple[str, str], ...] = (
     ("anthropic key", r"sk-ant-[A-Za-z0-9_\-]{20,}"),
@@ -97,6 +99,8 @@ def check_size(numstat: str, report: Report) -> None:
         if added == "-":  # binary file
             continue
         if matches(path, BOOKKEEPING):
+            if path.startswith("progress/") and int(added) > MAX_PROGRESS_FILE_LINES:
+                report.fail(f"progress file over {MAX_PROGRESS_FILE_LINES} lines: {path}")
             continue
         total += int(added) + int(deleted)
     report.changed_lines = total
@@ -126,8 +130,31 @@ def added_lines(diff: str) -> str:
     )
 
 
+def ensure_merge_base(repo: Path, base: str, head: str) -> bool:
+    """Shallow clones (the agents clone with --depth 1) have no merge base; deepen once."""
+    def has_base() -> bool:
+        return subprocess.run(
+            ["git", "-C", str(repo), "merge-base", base, head], capture_output=True
+        ).returncode == 0
+
+    if has_base():
+        return True
+    for depth in ("200", "2000"):
+        subprocess.run(
+            ["git", "-C", str(repo), "fetch", "-q", f"--deepen={depth}", "origin",
+             "+refs/heads/*:refs/remotes/origin/*"],
+            capture_output=True,
+        )
+        if has_base():
+            return True
+    return False
+
+
 def run(repo: Path, base: str, head: str, kind: str) -> Report:
     report = Report()
+    if not ensure_merge_base(repo, base, head):
+        report.fail(f"no merge base between {base} and {head}; fetch more history and rerun")
+        return report
     paused_on_base = subprocess.run(
         ["git", "-C", str(repo), "cat-file", "-e", f"{base}:FORGE_PAUSE"], capture_output=True
     ).returncode == 0
@@ -151,7 +178,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--kind", choices=("build", "scout"), default="build")
     args = ap.parse_args(argv)
-    report = run(args.repo, args.base, args.head, args.kind)
+    try:
+        report = run(args.repo, args.base, args.head, args.kind)
+    except subprocess.CalledProcessError as e:  # fail closed, never crash silently
+        report = Report()
+        report.fail(f"git error: {' '.join(e.cmd[3:])}: {e.stderr.strip()[:200]}")
     print(json.dumps(report.__dict__, indent=2))
     return 0 if report.ok else 1
 

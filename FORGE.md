@@ -23,7 +23,7 @@ Out of scope: anything needing a paid service, an API key or a model download to
 3. Both repos are public. Never commit personal data (Andrew's email, inbox or calendar contents), employer data (Affinity, Yardi, tenants) or secrets. Use synthetic data only.
 4. Tests run offline: no API keys, no network, no model downloads. LLM calls use a fake client in tests; `DOCQA_EMBEDDER=hash DOCQA_RERANK=0` in doc-assistant.
 5. Agents never push to `main`. Only the Gatekeeper changes `main`, and only by squash-merging a PR that passed every gate.
-6. Protected paths (changed only by Andrew): `.github/`, `FORGE.md`, `LOOP.md`, `CLAUDE.md`, `scripts/forge_check.py`, its test, `evals/baseline.json`, `evals/sample.jsonl`, `evals/fixture_corpus/`, `FORGE_PAUSE`. Changing a test so it passes counts as a failure.
+6. Protected paths (changed only by Andrew): `.github/`, `FORGE.md`, `LOOP.md`, `CLAUDE.md`, `scripts/forge_check.py`, its test, `scripts/eval_gate.py`, `evals/baseline.json`, `evals/sample.jsonl`, `evals/fixture_corpus/`, `FORGE_PAUSE`. Changing a test so it passes counts as a failure.
 7. Open PRs with `gh api repos/<owner>/<repo>/pulls -f title=... -f head=<branch> -f base=main -F body=@<file>`. GraphQL is unavailable.
 8. Copy IDs, branch names and URLs from tool output; never retype them.
 
@@ -38,9 +38,9 @@ IDs: `T` for doc-assistant, `F` for forge-lab. A new project's first task scaffo
 Score: **fit** = serves a GOALS target or Andrew's stated scope; **verifiable** = the Done check is objective and runs offline; **size** = one night (3) or longer (1); **signal** = how much it shows forward-deployed / applied-AI skill. Only tasks scoring 8 or more go in TASK.md; the rest stay in BACKLOG.md.
 
 ## Builder protocol (one run)
-1. Pause check. Read this file, then `PROGRESS.md` in both repos (Lessons and the last 3 entries).
+1. Pause check. Read this file, then in both repos `PROGRESS.md` (Lessons and the last 3 entries) and every `progress/*.md` file not yet folded in.
 2. Choose work in this order:
-   a. An open `loop/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 2 such comments: fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
+   a. An open `loop/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 3 such comments (round 3 is escalated to Andrew by the Gatekeeper): fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
    b. An open `loop/` PR whose newest Gatekeeper comment is `FORGE-VERDICT: CONFLICT`, or that conflicts with main: merge main into the branch (keep both sides of bookkeeping files), re-run the checks, push.
    c. The ready task with the highest Score across both TASK.md files: no merged PR titled `[loop] <ID>:` (a task is done when its PR is merged, whatever its checkbox says), every Blocked-by task done, and no open PR for it, draft or not. Ties go to doc-assistant.
    If nothing is ready, end with "NO READY TASK".
