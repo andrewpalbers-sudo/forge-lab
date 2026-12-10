@@ -288,3 +288,93 @@ def test_cli_triage_json(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert main(["triage", str(path), "--fake", "--json"]) == 0
     result = json.loads(capsys.readouterr().out)
     assert (result["ticket_id"], result["urgency"], result["rule_hits"]) == ("r1", "emergency", ["no heat"])
+
+
+# --- review round: plain phrasings, near misses, robustness -----------------
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("I smelled gas in the kitchen", "gas"),
+        ("the stove is leaking gas", "gas"),
+        ("gas is leaking from the stove", "gas"),
+        ("carbon-monoxide alarm beeping", "carbon monoxide"),
+        ("CO detector chirping low battery", "carbon monoxide"),
+        ("the smoke alarms are going off", "fire"),
+        ("fire alarm went off and won't stop", "fire"),
+        ("smoke detector keeps going off", "fire"),
+        ("outlet sparked when I plugged it in", "fire"),
+        ("a pipe burst under the sink", "flood"),
+        ("burst pipes in the basement", "flood"),
+        ("water coming through the ceiling everywhere", "flood"),
+        ("the heat isn't working", "no heat"),
+        ("heat doesn't work", "no heat"),
+        ("heating is not working", "no heat"),
+        ("no heating since yesterday", "no heat"),
+        ("furnace is broken, apartment freezing", "no heat"),
+    ],
+)
+def test_safety_rule_matches_plain_phrasings(text: str, rule: str) -> None:
+    assert rule in safety_hits(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "heat is out of control, thermostat stuck at 85",
+        "no heat lamp in bathroom",
+        "our CO-OP board meeting",
+        "Acme CO. delivered the fridge",
+        "rotten egg in the fridge",
+        "quote from flood insurance",
+        "this closet organizer sparks joy",
+    ],
+)
+def test_safety_rule_review_near_misses(text: str) -> None:
+    assert safety_hits(text) == ()
+
+
+def test_email_with_crlf_keeps_body() -> None:
+    raw = "Subject: help\r\nFrom: tenant07@example.com\r\n\r\nThere is a gas smell"
+    t = normalize({"id": "c1", "channel": "email", "raw": raw})
+    assert t.text == "help. There is a gas smell" and safety_hits(t.text) == ("gas",)
+
+
+def test_email_without_headers_keeps_every_paragraph() -> None:
+    raw = "There is a gas smell in the kitchen.\n\nPlease send someone."
+    t = normalize({"id": "c2", "channel": "email", "raw": raw})
+    assert t.text == "There is a gas smell in the kitchen. Please send someone."
+
+
+def test_email_body_line_that_looks_like_a_header_is_kept() -> None:
+    t = normalize({"id": "c3", "channel": "email", "raw": "Note: gas leak in unit 3\nplease hurry"})
+    assert (t.text, t.unit) == ("Note: gas leak in unit 3 please hurry", "3")
+
+
+def test_unit_needs_a_digit() -> None:
+    t = normalize({"id": "c4", "channel": "sms", "raw": "my a/c unit is leaking"})
+    assert t.unit == ""
+
+
+def test_form_null_fields_are_missing_not_none() -> None:
+    with pytest.raises(NormalizeError):
+        normalize({"id": "c5", "channel": "form", "fields": {"description": None}})
+    t = normalize({"id": "c6", "channel": "form", "fields": {"unit": None, "description": "sink leak"}})
+    assert (t.unit, t.contact) == ("", "")
+
+
+class NonStringLLM:
+    def complete(self, prompt: str) -> str:
+        return None  # type: ignore[return-value]
+
+
+def test_non_string_reply_goes_to_review() -> None:
+    result = triage(_ticket("gas smell"), NonStringLLM())
+    assert (result.urgency, result.needs_review) == ("emergency", True)
+
+
+def test_cli_non_object_line_exits_2(tmp_path: Path) -> None:
+    path = tmp_path / "in.jsonl"
+    path.write_text("[1]\n", encoding="utf-8")
+    assert main(["triage", str(path), "--fake"]) == 2
+    assert main(["eval", "--fake", "--data", str(path)]) == 2

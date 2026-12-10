@@ -36,11 +36,13 @@ def build_prompt(ticket: Ticket) -> str:
     )
 
 
-def parse_reply(reply: str) -> Classification:
+def parse_reply(reply: object) -> Classification:
     """Strict parse: exactly one JSON object with two known string labels, else INVALID."""
+    if not isinstance(reply, str):
+        return INVALID
     try:
         data = json.loads(reply.strip())
-    except (json.JSONDecodeError, TypeError):
+    except (json.JSONDecodeError, RecursionError):
         return INVALID
     if not isinstance(data, dict) or set(data) != {"category", "urgency"}:
         return INVALID
@@ -55,7 +57,7 @@ def classify(ticket: Ticket, client: LLMClient) -> Classification:
         reply = client.complete(build_prompt(ticket))
     except Exception:  # noqa: BLE001 - any client failure means a human looks at it
         return INVALID
-    return parse_reply(reply)
+    return parse_reply(reply)  # never raises: a non-string reply is INVALID
 
 
 _FAKE_CATEGORY_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (

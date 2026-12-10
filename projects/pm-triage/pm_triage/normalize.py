@@ -4,6 +4,9 @@ Raw record shapes (one JSON object per line in a .jsonl file):
 - email: {"id", "channel": "email", "raw": "Subject: ...\\nFrom: ...\\nUnit: ...\\n\\n<body>"}
 - sms:   {"id", "channel": "sms", "raw": "Unit 4B: <message>"}
 - form:  {"id", "channel": "form", "fields": {"unit", "name", "email", "description"}}
+
+Only known header names (Subject, From, To, Date, Unit) are read as headers, so a body
+line like "Note: gas leak" is never mistaken for one and dropped.
 """
 from __future__ import annotations
 
@@ -12,8 +15,9 @@ from typing import Any
 
 from .schema import CHANNELS, Ticket
 
-_UNIT_RE = re.compile(r"\b(?:unit|apt\.?|apartment)\s*#?\s*([A-Za-z0-9-]+)", re.IGNORECASE)
-_HEADER_RE = re.compile(r"^([A-Za-z-]+):\s*(.*)$")
+# A unit id has a digit in it ("4B", "12", "3-C"), so "my a/c unit is leaking" finds none.
+_UNIT_RE = re.compile(r"\b(?:unit|apt\.?|apartment)\s*#?\s*([A-Za-z]?\d[A-Za-z0-9-]*)\b", re.IGNORECASE)
+_HEADER_RE = re.compile(r"^(subject|from|to|date|unit):\s*(.*)$", re.IGNORECASE)
 
 
 class NormalizeError(ValueError):
@@ -29,15 +33,24 @@ def _find_unit(text: str) -> str:
     return match.group(1).upper() if match else ""
 
 
+def _field(fields: dict[str, Any], name: str) -> str:
+    value = fields.get(name)
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _from_email(raw: str) -> tuple[str, str, str]:
-    head, _, body = raw.partition("\n\n")
+    lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     headers: dict[str, str] = {}
-    for line in head.splitlines():
+    body_start = 0
+    for i, line in enumerate(lines):
         match = _HEADER_RE.match(line.strip())
-        if match:
-            headers[match.group(1).lower()] = match.group(2).strip()
+        if not match:
+            break
+        headers[match.group(1).lower()] = match.group(2).strip()
+        body_start = i + 1
+    body = "\n".join(lines[body_start:])
     subject = headers.get("subject", "")
-    text = _clean(f"{subject}. {body}" if subject else body)
+    text = _clean(f"{subject}. {body}" if subject and body.strip() else subject or body)
     unit = headers.get("unit", "").upper() or _find_unit(f"{subject} {body}")
     return unit, headers.get("from", ""), text
 
@@ -50,14 +63,16 @@ def _from_sms(raw: str) -> tuple[str, str, str]:
 
 
 def _from_form(fields: dict[str, Any]) -> tuple[str, str, str]:
-    description = str(fields.get("description", ""))
-    unit = str(fields.get("unit", "")).upper() or _find_unit(description)
-    contact = str(fields.get("email") or fields.get("name") or "")
+    description = _field(fields, "description")
+    unit = _field(fields, "unit").upper() or _find_unit(description)
+    contact = _field(fields, "email") or _field(fields, "name")
     return unit, contact, _clean(description)
 
 
-def normalize(record: dict[str, Any]) -> Ticket:
-    """Normalize one raw record; raises NormalizeError on an unknown channel or empty text."""
+def normalize(record: Any) -> Ticket:
+    """Normalize one raw record; raises NormalizeError on any malformed record or empty text."""
+    if not isinstance(record, dict):
+        raise NormalizeError("each record must be a JSON object")
     channel = record.get("channel")
     if channel not in CHANNELS:
         raise NormalizeError(f"unknown channel: {channel!r}")

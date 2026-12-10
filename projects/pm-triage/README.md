@@ -25,10 +25,10 @@ Exit code 0 on success, 2 on bad input or when `--fake` is missing (no real mode
 
 **Strict parsing.** The model must reply with exactly `{"category": ..., "urgency": ...}` using the known labels. Anything else (extra text, unknown label, wrong case, extra keys, a client error) becomes `other` / `urgent` with `needs_review: true`, so a bad reply can only send a ticket to a human, never quietly downgrade it.
 
-**Rules are conservative.** A negated mention ("no gas smell now") still escalates: a false alarm costs a call, a missed gas leak costs far more. Equipment named after a hazard ("smoke alarm chirping", "fire extinguisher expired", "gas stove igniter") does not escalate. The model can still call an emergency the rules don't cover (a collapsed balcony); rules only raise urgency, never lower it.
+**Rules are conservative.** A negated mention ("no gas smell now") still escalates: a false alarm costs a call, a missed gas leak costs far more. Equipment named after a hazard ("smoke alarm chirping", "fire extinguisher expired", "gas stove igniter", "heat lamp") does not escalate; any carbon monoxide alarm does, chirping or not. Bare `CO` must be upper case and not `CO-OP` or `CO.`. The model can still call an emergency the rules don't cover (a collapsed balcony); rules only raise urgency, never lower it.
 
 ## The fake model and the eval
 
 `FakeLLM` guesses from keywords and never answers `emergency`: it plays a model that under-calls urgency. `eval --fake` therefore shows the model alone at emergency recall 0.0 and the full pipeline at 1.0, which is the point of the rules layer. `data/tickets.jsonl` holds 60 synthetic tickets (14 emergencies, 20 urgent, 26 routine) across all three channels; every name and address is invented, emails use example.com.
 
-Limits: the fixture's emergencies are all safety-keyword cases, so recall 1.0 here says the rules cover those phrasings, not every emergency a tenant can describe. Real accuracy needs a real client and real (consented, anonymized) tickets.
+Limits: the fixture's emergencies are all safety-keyword cases (in varied phrasings: "I smelled gas", "a pipe burst", "heat isnt working", "smoke alarms are going off"), so recall 1.0 here says the rules cover those phrasings, not every emergency a tenant can describe. Real accuracy needs a real client and real (consented, anonymized) tickets.

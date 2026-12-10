@@ -1,17 +1,17 @@
-{"id": "t001", "channel": "email", "raw": "Subject: Gas smell in kitchen\nFrom: tenant01@example.com\nUnit: 2A\n\nThere is a strong gas smell near the stove, we opened the windows.", "label": {"category": "safety", "urgency": "emergency"}}
+{"id": "t001", "channel": "email", "raw": "Subject: Gas smell in kitchen\nFrom: tenant01@example.com\nUnit: 2A\n\nI smelled gas in the kitchen when I got home, we opened the windows.", "label": {"category": "safety", "urgency": "emergency"}}
 {"id": "t002", "channel": "sms", "raw": "Unit 4B: smells like rotten eggs in the hallway by my door", "label": {"category": "safety", "urgency": "emergency"}}
 {"id": "t003", "channel": "form", "fields": {"unit": "1C", "name": "Tenant 3", "email": "tenant03@example.com", "description": "Carbon monoxide detector is beeping and says CO level 60. We left the unit."}, "label": {"category": "safety", "urgency": "emergency"}}
 {"id": "t004", "channel": "email", "raw": "Subject: CO alarm\nFrom: tenant04@example.com\nUnit: 3D\n\nThe co alarm in the bedroom keeps going off every few minutes.", "label": {"category": "safety", "urgency": "emergency"}}
 {"id": "t005", "channel": "sms", "raw": "Unit 5A: small fire in the dryer vent, put it out with extinguisher, still smells burnt", "label": {"category": "appliance", "urgency": "emergency"}}
-{"id": "t006", "channel": "form", "fields": {"unit": "2B", "name": "Tenant 6", "email": "tenant06@example.com", "description": "Outlet in living room is sparking when anything is plugged in."}, "label": {"category": "electrical", "urgency": "emergency"}}
+{"id": "t006", "channel": "form", "fields": {"unit": "2B", "name": "Tenant 6", "email": "tenant06@example.com", "description": "Outlet in living room sparked when I plugged in the lamp."}, "label": {"category": "electrical", "urgency": "emergency"}}
 {"id": "t007", "channel": "email", "raw": "Subject: Burning smell\nFrom: tenant07@example.com\nUnit: 6C\n\nBurning smell coming from the breaker panel in the closet.", "label": {"category": "electrical", "urgency": "emergency"}}
-{"id": "t008", "channel": "sms", "raw": "Unit 1A: water pouring through the bathroom ceiling from upstairs!!", "label": {"category": "plumbing", "urgency": "emergency"}}
-{"id": "t009", "channel": "form", "fields": {"unit": "3A", "name": "Tenant 9", "email": "tenant09@example.com", "description": "Burst pipe under the kitchen sink, water everywhere on the floor."}, "label": {"category": "plumbing", "urgency": "emergency"}}
+{"id": "t008", "channel": "sms", "raw": "Unit 1A: water coming through the bathroom ceiling from upstairs!!", "label": {"category": "plumbing", "urgency": "emergency"}}
+{"id": "t009", "channel": "form", "fields": {"unit": "3A", "name": "Tenant 9", "email": "tenant09@example.com", "description": "A pipe burst under the kitchen sink, water everywhere on the floor."}, "label": {"category": "plumbing", "urgency": "emergency"}}
 {"id": "t010", "channel": "email", "raw": "Subject: Basement flooding\nFrom: tenant10@example.com\nUnit: 4C\n\nLaundry room in the basement is flooding, about two inches of water.", "label": {"category": "plumbing", "urgency": "emergency"}}
-{"id": "t011", "channel": "sms", "raw": "Unit 2C: no heat since last night and it is 20 degrees out, baby at home", "label": {"category": "hvac", "urgency": "emergency"}}
-{"id": "t012", "channel": "form", "fields": {"unit": "5D", "name": "Tenant 12", "email": "tenant12@example.com", "description": "Furnace is dead. Thermostat shows 52 inside."}, "label": {"category": "hvac", "urgency": "emergency"}}
+{"id": "t011", "channel": "sms", "raw": "Unit 2C: heat isnt working since last night and it is 20 degrees out, baby at home", "label": {"category": "hvac", "urgency": "emergency"}}
+{"id": "t012", "channel": "form", "fields": {"unit": "5D", "name": "Tenant 12", "email": "tenant12@example.com", "description": "Furnace is broken, apartment is freezing. Thermostat shows 52 inside."}, "label": {"category": "hvac", "urgency": "emergency"}}
 {"id": "t013", "channel": "email", "raw": "Subject: Heat\nFrom: tenant13@example.com\nUnit: 6A\n\nThe boiler stopped and the radiators are cold in every room.", "label": {"category": "hvac", "urgency": "emergency"}}
-{"id": "t014", "channel": "sms", "raw": "Unit 3C: smoke coming out of the oven even when it is off", "label": {"category": "appliance", "urgency": "emergency"}}
+{"id": "t014", "channel": "sms", "raw": "Unit 3C: the smoke alarms are going off and the hallway is hazy", "label": {"category": "safety", "urgency": "emergency"}}
 {"id": "t015", "channel": "email", "raw": "Subject: Kitchen faucet drip\nFrom: tenant15@example.com\nUnit: 1B\n\nThe kitchen faucet drips constantly, can someone look at it this week?", "label": {"category": "plumbing", "urgency": "urgent"}}
 {"id": "t016", "channel": "sms", "raw": "Unit 2D: toilet is clogged and plunger isnt helping", "label": {"category": "plumbing", "urgency": "urgent"}}
 {"id": "t017", "channel": "form", "fields": {"unit": "4A", "name": "Tenant 17", "email": "tenant17@example.com", "description": "No hot water in the shower since this morning."}, "label": {"category": "plumbing", "urgency": "urgent"}}
@@ -37,13 +37,13 @@
 {"id": "t037", "channel": "form", "fields": {"unit": "4B", "name": "Tenant 37", "email": "tenant37@example.com", "description": "Gas stove igniter clicks for a while before it lights."}, "label": {"category": "appliance", "urgency": "routine"}}
 {"id": "t038", "channel": "email", "raw": "Subject: Light fixture\nFrom: tenant38@example.com\nUnit: 5D\n\nThe light fixture in the hallway flickers sometimes.", "label": {"category": "electrical", "urgency": "routine"}}
 {"id": "t039", "channel": "sms", "raw": "Unit 6C: bathroom fan is really loud", "label": {"category": "hvac", "urgency": "routine"}}
-{"id": "t040", "channel": "form", "fields": {"unit": "1B", "name": "Tenant 40", "email": "tenant40@example.com", "description": "Cabinet door hinge in the kitchen is broken."}, "label": {"category": "structural", "urgency": "routine"}}
+{"id": "t040", "channel": "form", "fields": {"unit": "1B", "name": "Tenant 40", "email": "tenant40@example.com", "description": "Box from Acme CO. was left in the hall, can it be moved?"}, "label": {"category": "other", "urgency": "routine"}}
 {"id": "t041", "channel": "email", "raw": "Subject: Ants\nFrom: tenant41@example.com\nUnit: 2D\n\nSeeing a few ants near the patio door, nothing major.", "label": {"category": "pest", "urgency": "routine"}}
 {"id": "t042", "channel": "sms", "raw": "Unit 3B: can you replace the air filter, it has been a year", "label": {"category": "hvac", "urgency": "routine"}}
 {"id": "t043", "channel": "form", "fields": {"unit": "4C", "name": "Tenant 43", "email": "tenant43@example.com", "description": "Closet door came off its track."}, "label": {"category": "structural", "urgency": "routine"}}
 {"id": "t044", "channel": "email", "raw": "Subject: Paint\nFrom: tenant44@example.com\nUnit: 5A\n\nWall paint is peeling in the living room near the window.", "label": {"category": "structural", "urgency": "routine"}}
 {"id": "t045", "channel": "sms", "raw": "Unit 6A: garbage disposal makes a humming noise but still works", "label": {"category": "appliance", "urgency": "routine"}}
-{"id": "t046", "channel": "form", "fields": {"unit": "1D", "name": "Tenant 46", "email": "tenant46@example.com", "description": "Request to install a towel bar in the bathroom."}, "label": {"category": "other", "urgency": "routine"}}
+{"id": "t046", "channel": "form", "fields": {"unit": "1D", "name": "Tenant 46", "email": "tenant46@example.com", "description": "Request to install a heat lamp in the bathroom, there is no heat lamp now."}, "label": {"category": "other", "urgency": "routine"}}
 {"id": "t047", "channel": "email", "raw": "Subject: Thermostat\nFrom: tenant47@example.com\nUnit: 2B\n\nThermostat display is dim and hard to read.", "label": {"category": "hvac", "urgency": "routine"}}
 {"id": "t048", "channel": "sms", "raw": "Unit 3D: one burner on the oven takes long to heat up", "label": {"category": "appliance", "urgency": "routine"}}
 {"id": "t049", "channel": "form", "fields": {"unit": "4D", "name": "Tenant 49", "email": "tenant49@example.com", "description": "Shower head has low pressure, probably mineral buildup."}, "label": {"category": "plumbing", "urgency": "routine"}}
@@ -57,4 +57,4 @@
 {"id": "t057", "channel": "sms", "raw": "Unit 6D: lightbulb out in the stairwell on floor 6", "label": {"category": "electrical", "urgency": "routine"}}
 {"id": "t058", "channel": "form", "fields": {"unit": "1C", "name": "Tenant 58", "email": "tenant58@example.com", "description": "Kitchen drawer sticks and is hard to open."}, "label": {"category": "structural", "urgency": "routine"}}
 {"id": "t059", "channel": "email", "raw": "Subject: Parking\nFrom: tenant59@example.com\nUnit: 3A\n\nCan I get a parking permit for a second car?", "label": {"category": "other", "urgency": "routine"}}
-{"id": "t060", "channel": "sms", "raw": "Unit 4B: carpet in the hallway is coming up at the edge", "label": {"category": "structural", "urgency": "routine"}}
+{"id": "t060", "channel": "sms", "raw": "Unit 4B: our CO-OP board asked if the lobby can be repainted", "label": {"category": "other", "urgency": "routine"}}

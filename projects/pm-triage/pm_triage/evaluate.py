@@ -39,7 +39,7 @@ def load_labeled(path: Path) -> list[dict[str, Any]]:
         if not line.strip():
             continue
         record = json.loads(line)
-        label = record.get("label")
+        label = record.get("label") if isinstance(record, dict) else None
         if (
             not isinstance(label, dict)
             or label.get("category") not in CATEGORIES
