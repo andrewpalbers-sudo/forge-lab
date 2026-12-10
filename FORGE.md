@@ -43,7 +43,7 @@ Score: **fit** = serves a GOALS target or Andrew's stated scope; **verifiable** 
 2. Choose work in this order:
    a. An open `loop/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 3 such comments (round 3 is escalated to Andrew by the Gatekeeper): fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
    b. An open `loop/` PR whose newest Gatekeeper comment is `FORGE-VERDICT: CONFLICT`, or that conflicts with main: merge main into the branch (keep both sides of bookkeeping files), re-run the checks, push.
-   c. The ready task with the highest Score across both TASK.md files: no merged PR titled `[loop] <ID>:` (a task is done when its PR is merged, whatever its checkbox says), every Blocked-by task done, and no open PR for it, draft or not. Ties go to doc-assistant.
+   c. The ready task with the highest Score across both TASK.md files: no merged PR titled `[loop] <ID>:` (a task is done when its PR is merged, whatever its checkbox says), every Blocked-by task done, and no open PR for it, draft or not. Ties go to the repo that didn't get the most recent merged `[loop]` PR, so both repos keep moving.
    If nothing is ready, end with "NO READY TASK".
 3. Branch `loop/<ID>-<short-name>` from main. Build in small steps; after each step run the repo's tests. Add tests for every behavior you change.
 4. Before the PR, these must pass, and their real output goes in the PR body: the repo's full tests; doc-assistant's `python scripts/eval_gate.py`; the task's Done check; `python <forge-lab>/scripts/forge_check.py --repo . --base origin/main --head HEAD`.
