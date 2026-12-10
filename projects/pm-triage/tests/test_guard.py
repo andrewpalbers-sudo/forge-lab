@@ -156,3 +156,57 @@ def test_cli_guard_text_and_bad_input(tmp_path: Path, capsys: pytest.CaptureFixt
     assert "W5\tDISPATCH\tEMERGENCY NOTIFY-OWNER" in capsys.readouterr().out
     assert main(["guard", str(tmp_path / "missing.csv"), *args]) == 2
     assert main(["guard", str(ORDERS), *args, "--stale-days", "-1"]) == 2
+
+
+# --- review round 1 ----------------------------------------------------------
+
+def test_blocked_over_limit_emergency_does_not_claim_dispatch() -> None:
+    order = {"order_id": "A", "owner_id": "O1", "vendor_id": "V2", "description": "gas leak in kitchen",
+             "estimate": "900", "opened": "2026-12-09", "status": "open"}
+    vendors = {"V2": {"vendor_id": "V2", "insurance_expires": "2026-11-30"}}
+    owners = {"O1": {"owner_id": "O1", "approval_limit": "500"}}
+    d = check_order(order, vendors, owners, AS_OF)
+    assert (d.decision, d.emergency, d.notify_owner) == ("block", True, False)
+    assert not any("dispatched" in r for r in d.reasons)
+    d = check_order({**order, "owner_id": "O9", "vendor_id": "V9"}, {}, {}, AS_OF)
+    assert (d.decision, d.notify_owner) == ("block", False)
+    assert not any("dispatched" in r for r in d.reasons)
+
+
+def test_csv_errors_and_oversized_fields_are_bad_input(tmp_path: Path) -> None:
+    orders = _write(tmp_path, "o.csv", HEADER + "W1,O1,V1," + "x" * 200_000 + ",10,2026-12-01,open,\n")
+    with pytest.raises(GuardInputError, match="unreadable CSV"):
+        run_guard(orders, VENDORS, OWNERS, AS_OF)
+
+
+def test_excel_bom_is_accepted(tmp_path: Path) -> None:
+    orders = tmp_path / "o.csv"
+    orders.write_bytes(b"\xef\xbb\xbf" + (HEADER + "W1,O1,V1,x,10,2026-12-01,open,\n").encode())
+    assert run_guard(orders, VENDORS, OWNERS, AS_OF)[0].decision == "dispatch"
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "W1,O1,V1,x,1e3,2026-12-01,open,\n",
+        "W1,O1,V1,x,1_000,2026-12-01,open,\n",
+        "W1,O1,V1,x,\"12,00\",2026-12-01,open,\n",
+        "W1,O1,V1,x,10,2026-12-11,open,\n",
+        ",O1,V1,x,10,2026-12-01,open,\n",
+    ],
+)
+def test_review_bad_rows_raise(tmp_path: Path, row: str) -> None:
+    with pytest.raises(GuardInputError):
+        run_guard(_write(tmp_path, "o.csv", HEADER + row), VENDORS, OWNERS, AS_OF)
+
+
+def test_money_formats_accepted(tmp_path: Path) -> None:
+    orders = _write(tmp_path, "o.csv", HEADER + 'W1,O2,V1,x,"$1,200.50",2026-12-01,open,\n')
+    assert run_guard(orders, VENDORS, OWNERS, AS_OF)[0].decision == "dispatch"
+
+
+def test_unused_vendor_with_bad_date_is_bad_input(tmp_path: Path) -> None:
+    vendors = _write(tmp_path, "v.csv", "vendor_id,name,insurance_expires\nV1,X,2027-01-01\nV7,Y,soon\n")
+    orders = _write(tmp_path, "o.csv", HEADER + "W1,O1,V1,x,10,2026-12-01,open,\n")
+    with pytest.raises(GuardInputError, match="vendor V7"):
+        run_guard(orders, vendors, OWNERS, AS_OF)
