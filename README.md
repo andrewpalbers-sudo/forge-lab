@@ -9,5 +9,3 @@ An autonomous build system: three scheduled Claude agents that find, build, veri
 Design rules: agents coordinate through files, never chat; hard limits live in code and permissions, not prompts; nothing merges without independent verification; every failure becomes a lesson the next run reads. A `FORGE_PAUSE` file stops everything.
 
 Projects built by the system live in `projects/`. The protocol is in [FORGE.md](FORGE.md); the run log is in [PROGRESS.md](PROGRESS.md).
-
-_Bootstrap pending: merge the forge/bootstrap PR to activate Forge._
