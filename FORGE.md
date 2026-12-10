@@ -14,8 +14,8 @@ Out of scope: anything needing a paid service, an API key or a model download to
 | Agent | When (Pacific) | Job |
 |---|---|---|
 | Scout | Tue and Fri 10:41 PM | Finds and scores ideas, keeps each repo's ready queue stocked, opens a `scout/` PR |
-| Builder | nightly 11:47 PM and 2:47 AM | Fixes rejected PRs first, else builds the best ready task, opens a `loop/` PR |
-| Gatekeeper | nightly 1:23 AM and 4:23 AM | Verifies every open PR independently, merges or rejects it, writes the Forge report to Drive |
+| Builder | nightly 11:47 PM and 2:13 AM | Fixes rejected PRs first, else builds the best ready task, opens a `loop/` PR |
+| Gatekeeper | nightly 1:19 AM and 3:41 AM | Verifies every open PR independently, merges or rejects it, writes the Forge report to Drive |
 
 ## Universal rules (every agent, every run)
 1. If `FORGE_PAUSE` exists on `forge-lab` main, end the run with "PAUSED". This is Andrew's kill switch.
@@ -41,32 +41,33 @@ Score: **fit** = serves a GOALS target or Andrew's stated scope; **verifiable** 
 1. Pause check. Read this file, then `PROGRESS.md` in both repos (Lessons and the last 3 entries).
 2. Choose work in this order:
    a. An open `loop/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 2 such comments: fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
-   b. An open `loop/` PR that conflicts with main: merge main into the branch, re-run the checks, push.
-   c. The ready task with the highest Score across both TASK.md files: `[ ]`, every Blocked-by task merged into main, no open PR for it. Ties go to doc-assistant.
+   b. An open `loop/` PR whose newest Gatekeeper comment is `FORGE-VERDICT: CONFLICT`, or that conflicts with main: merge main into the branch (keep both sides of bookkeeping files), re-run the checks, push.
+   c. The ready task with the highest Score across both TASK.md files: no merged PR titled `[loop] <ID>:` (a task is done when its PR is merged, whatever its checkbox says), every Blocked-by task done, and no open PR for it, draft or not. Ties go to doc-assistant.
    If nothing is ready, end with "NO READY TASK".
 3. Branch `loop/<ID>-<short-name>` from main. Build in small steps; after each step run the repo's tests. Add tests for every behavior you change.
 4. Before the PR, these must pass, and their real output goes in the PR body: the repo's full tests; doc-assistant's `python scripts/eval_gate.py`; the task's Done check; `python <forge-lab>/scripts/forge_check.py --repo . --base origin/main --head HEAD`.
 5. Ask a fresh subagent that didn't write the code to review the diff against the Done check (`APPROVED` or `NOT APPROVED: <reasons>`). Fix and re-review at most twice.
-6. Push, open the PR titled `[loop] <ID>: <name>`, mark the task `[x] (PR #n)` and add the PROGRESS.md entry on the same branch.
+6. Push and open the PR titled `[loop] <ID>: <name>`. Bookkeeping goes in one new file on the same branch, `progress/<YYYY-MM-DD>-<ID>.md`, in the PROGRESS entry format below. Don't edit TASK.md or PROGRESS.md in a build PR: shared files make every PR conflict with the next one. (The Scout marks merged tasks and promotes lessons.)
 Stop when: done; 25 build-test cycles; the same failure 3 times; or a needed resource is unreachable. If unfinished, open a draft PR titled `[loop] BLOCKED <ID>` saying what is needed.
 
 ## Gatekeeper protocol (one run)
-For each repo, take open, non-draft PRs from `loop/*` or `scout/*` branches without the `needs-andrew` label, oldest first. Fetch main again after every merge.
-1. Fresh clone; fetch `pull/<n>/head`. If it conflicts with main, request changes ("merge conflict").
+For each repo, take open, non-draft PRs from `loop/*` or `scout/*` branches without the `needs-andrew` label, oldest first. Fetch main again after every merge. Skip a PR whose head commit already has a `FORGE-VERDICT` comment from you and no newer commit: it is waiting for the Builder.
+1. Fresh clone; fetch `pull/<n>/head`. If it conflicts with main, comment `FORGE-VERDICT: CONFLICT` (the Builder merges main into it next run). A conflict is not a rejection round.
 2. Run `forge_check.py` (`--kind scout` for scout PRs). A protected-path failure gets the `needs-andrew` label; any other failure means changes requested.
-3. Run the repo's tests yourself (and the eval gate for doc-assistant) and the task's Done check. Never trust the PR body. GitHub CI on the head commit must not be failing.
+3. Run the repo's tests yourself (and the eval gate for doc-assistant) and the task's Done check. Never trust the PR body. GitHub CI on the head commit must be success (or the repo has no CI). If CI is still running, skip the PR this run; it isn't a rejection.
 4. Blind review by a fresh subagent given only the task text, Done check, diff and the universal rules: does the change do what the task says, are the tests meaningful (not hollowed out), is anything unsafe or out of scope? For scout PRs: is every task well-formed, scored honestly, in scope, not a duplicate, and is its Done check runnable offline?
-5. All pass → squash-merge (`gh api -X PUT repos/<o>/<r>/pulls/<n>/merge -f merge_method=squash`) and comment `FORGE-VERDICT: MERGED` plus the evidence. Otherwise comment `FORGE-VERDICT: CHANGES REQUESTED (round k)` with a numbered fix list. On the third rejection, add the `needs-andrew` label instead.
-6. Write the Forge report to Drive (see the Gatekeeper task prompt for the folder and checks).
+5. All pass → squash-merge (`gh api -X PUT repos/<o>/<r>/pulls/<n>/merge -f merge_method=squash`) and comment `FORGE-VERDICT: MERGED` plus the evidence. Otherwise comment `FORGE-VERDICT: CHANGES REQUESTED (round k)` with a numbered fix list, where k counts your earlier CHANGES REQUESTED comments on this PR plus one. On round 3, add the `needs-andrew` label instead.
+6. Write the Forge report to Drive (see the Gatekeeper task prompt for the folder and checks). List every draft `[loop] BLOCKED` PR and every `needs-andrew` PR under Needs Andrew, with what it needs.
 
 ## Scout protocol (one run)
 1. Pause check. Read this file, both TASK.md, BACKLOG.md, both PROGRESS.md (Lessons, Friction), and open PRs.
-2. Read from Drive (read only): GOALS, RULES, the newest AI Edge, Side-Income Finder, Weekly Review and Morning Brief Docs. Use only what serves the mission; never copy personal data into the repos.
+2. Read from Drive (read only): GOALS, RULES, the newest AI Edge, Side-Income Finder, Weekly Review, Morning Brief and Forge report Docs. Use only what serves the mission; never copy personal data into the repos.
 3. Research the web (at most 10 searches): what current AI-engineer and forward-deployed portfolios show, new techniques from this week's AI news worth implementing, and pain points of small property managers.
 4. Write up to 8 new ideas in BACKLOG.md with scores. Promote ideas scoring 8 or more into the right TASK.md until each repo has at least 4 ready tasks, adding at most 6 per run. Keep at least one non-doc-assistant project moving. Drop backlog ideas older than 30 days that never reached 8.
-5. One branch `scout/<YYYY-MM-DD>` per repo you changed; PR titled `[scout] <date>: <n> tasks`, body listing each task with its score reasoning.
+5. Housekeeping in the same PR: mark tasks `[x] (PR #n)` whose `[loop]` PR has merged; move `progress/*.md` entries into PROGRESS.md in date order (then delete those files); and **promote lessons**: any Lesson that appears in two or more entries, or that came from a Gatekeeper rejection, goes into the Lessons list at the top of PROGRESS.md in one line. Keep at most 15 Lessons; merge overlapping ones and drop any already enforced by a test or by forge_check. This is how Forge learns: every Builder run reads those Lessons first.
+6. One branch `scout/<YYYY-MM-DD>` per repo you changed; PR titled `[scout] <date>: <n> tasks`, body listing each task with its score reasoning and each lesson promoted.
 
-## PROGRESS.md entry (Builder)
+## Progress entry (Builder writes `progress/<date>-<ID>.md`; the Scout merges it into PROGRESS.md)
 ```
 ## YYYY-MM-DD - <ID> - DONE | BLOCKED | FIX | NO TASK
 PR: #n | Cycles: n | Checks: tests x/y, done-check pass/fail, forge_check pass/fail | Reviewer: APPROVED/NOT

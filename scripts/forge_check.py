@@ -32,9 +32,9 @@ PROTECTED: tuple[str, ...] = (
     "FORGE_PAUSE",
 )
 # Bookkeeping files that don't count toward the size cap.
-BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md")
+BOOKKEEPING: tuple[str, ...] = ("TASK.md", "PROGRESS.md", "BACKLOG.md", "progress/*")
 # A scout PR may change only these.
-SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md")
+SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progress/*")
 
 MAX_CHANGED_LINES = 1200
 MAX_FILE_BYTES = 1_000_000
@@ -50,7 +50,8 @@ SECRET_PATTERNS: tuple[tuple[str, str], ...] = (
 # The repos are public: no personal or employer data.
 PRIVATE_PATTERNS: tuple[tuple[str, str], ...] = (
     ("personal email", r"andrewpalbers@gmail\.com"),
-    ("employer system data", r"(?i)\byardi\b.*\b(tenant|resident|ssn|ledger)\b"),
+    ("employer name", r"\b(Affinity|Yardi|Virtuoso)\b"),
+    ("real email address", r"[A-Za-z0-9._%+-]+@(?!example\.(?:com|org|net)\b)[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"),
     ("US phone number", r"\b\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b"),
     ("SSN", r"\b\d{3}-\d{2}-\d{4}\b"),
 )
@@ -127,15 +128,18 @@ def added_lines(diff: str) -> str:
 
 def run(repo: Path, base: str, head: str, kind: str) -> Report:
     report = Report()
-    if (repo / "FORGE_PAUSE").exists():
+    paused_on_base = subprocess.run(
+        ["git", "-C", str(repo), "cat-file", "-e", f"{base}:FORGE_PAUSE"], capture_output=True
+    ).returncode == 0
+    if paused_on_base or (repo / "FORGE_PAUSE").exists():
         report.fail("FORGE_PAUSE is present: Forge is paused")
-    files = [f for f in _git(repo, "diff", "--name-only", f"{base}...{head}").splitlines() if f]
+    files = [f for f in _git(repo, "diff", "--name-only", "--no-renames", f"{base}...{head}").splitlines() if f]
     report.changed_files = files
     if not files:
         report.fail("empty diff")
     check_paths(files, kind, report)
-    check_size(_git(repo, "diff", "--numstat", f"{base}...{head}"), report)
-    scan_added_text(added_lines(_git(repo, "diff", f"{base}...{head}")), report)
+    check_size(_git(repo, "diff", "--numstat", "--no-renames", f"{base}...{head}"), report)
+    scan_added_text(added_lines(_git(repo, "diff", "--no-renames", f"{base}...{head}")), report)
     check_file_sizes(repo, files, report)
     return report
 

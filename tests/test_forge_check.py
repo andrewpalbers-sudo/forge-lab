@@ -95,3 +95,42 @@ def test_empty_diff_fails(repo: Path) -> None:
 def test_negated_secret_word_not_flagged(repo: Path) -> None:
     commit(repo, "docs.md", "Never put a password in code.\n")
     assert fc.run(repo, "main", "HEAD", "build").ok
+
+
+@pytest.mark.parametrize("path", ["FORGE.md", "scripts/forge_check.py"])
+def test_renaming_a_protected_file_fails(repo: Path, path: str) -> None:
+    git(repo, "checkout", "-q", "main")
+    commit(repo, path, "rules\n")
+    git(repo, "checkout", "-q", "feature")
+    git(repo, "merge", "-q", "main")
+    git(repo, "mv", path, "renamed.txt")
+    git(repo, "commit", "-q", "-m", "rename")
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("protected" in x and path in x for x in r.reasons)
+
+
+def test_pause_on_base_branch_blocks(repo: Path) -> None:
+    git(repo, "checkout", "-q", "main")
+    commit(repo, "FORGE_PAUSE", "stop\n")
+    git(repo, "checkout", "-q", "feature")
+    commit(repo, "projects/x/a.py", "x = 1\n")
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("paused" in x for x in r.reasons)
+
+
+def test_employer_name_and_real_email_caught(repo: Path) -> None:
+    commit(repo, "a.md", "Built at Affinity\n")
+    assert not fc.run(repo, "main", "HEAD", "build").ok
+    git(repo, "reset", "-q", "--hard", "main")
+    commit(repo, "b.md", "mail jane@gmail.com\n")
+    assert not fc.run(repo, "main", "HEAD", "build").ok
+
+
+def test_example_email_allowed(repo: Path) -> None:
+    commit(repo, "c.py", 'TENANT = "unit4@example.com"\n')
+    assert fc.run(repo, "main", "HEAD", "build").ok
+
+
+def test_progress_files_do_not_count_toward_size(repo: Path) -> None:
+    commit(repo, "progress/2026-12-10-F1.md", "line\n" * 5000)
+    assert fc.run(repo, "main", "HEAD", "build").ok
