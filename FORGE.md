@@ -61,6 +61,7 @@ For each repo, take open, non-draft PRs from `loop/*` or `scout/*` branches with
 
 ## Scout protocol (one run)
 1. Pause check. Read this file, both TASK.md, BACKLOG.md, both PROGRESS.md (Lessons, Friction), and open PRs.
+   First, fix your own open `scout/` PRs: if one's newest Gatekeeper comment is `FORGE-VERDICT: CHANGES REQUESTED` (fewer than 3 such comments) or `CONFLICT`, fix exactly what it lists on the same branch, push, and comment `FIXED: <summary>`, then continue with new work on a new branch.
 2. Read from Drive (read only): GOALS, RULES, the newest AI Edge, Side-Income Finder, Weekly Review, Morning Brief and Forge report Docs. Use only what serves the mission; never copy personal data into the repos.
 3. Research the web (at most 10 searches): what current AI-engineer and forward-deployed portfolios show, new techniques from this week's AI news worth implementing, and pain points of small property managers.
 4. Write up to 8 new ideas in BACKLOG.md with scores. Promote ideas scoring 8 or more into the right TASK.md until each repo has at least 4 ready tasks, adding at most 6 per run. Keep at least one non-doc-assistant project moving. Drop backlog ideas older than 30 days that never reached 8.

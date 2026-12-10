@@ -74,7 +74,7 @@ def test_personal_data_is_caught(repo: Path) -> None:
 
 def test_size_cap_ignores_bookkeeping(repo: Path) -> None:
     commit(repo, "PROGRESS.md", "line\n" * 5000)
-    assert fc.run(repo, "main", "HEAD", "build").ok
+    assert fc.run(repo, "main", "HEAD", "scout").ok
     commit(repo, "big.py", "x = 1\n" * (fc.MAX_CHANGED_LINES + 1))
     r = fc.run(repo, "main", "HEAD", "build")
     assert not r.ok and any("too large" in x for x in r.reasons)
@@ -164,3 +164,11 @@ def test_eval_gate_is_protected(repo: Path) -> None:
     commit(repo, "scripts/eval_gate.py", "FLOOR = 0.0\n")
     r = fc.run(repo, "main", "HEAD", "build")
     assert not r.ok and any("eval_gate" in x for x in r.reasons)
+
+
+@pytest.mark.parametrize("path", ["TASK.md", "PROGRESS.md", "BACKLOG.md"])
+def test_build_pr_may_not_edit_shared_bookkeeping(repo: Path, path: str) -> None:
+    commit(repo, path, "edited\n")
+    r = fc.run(repo, "main", "HEAD", "build")
+    assert not r.ok and any("must not edit" in x for x in r.reasons)
+    assert fc.run(repo, "main", "HEAD", "scout").ok
