@@ -14,8 +14,8 @@ Out of scope: anything needing a paid service, an API key or a model download to
 | Agent | When (Pacific) | Job |
 |---|---|---|
 | Scout | Tue and Fri 10:41 PM | Finds and scores ideas, keeps each repo's ready queue stocked, opens a `scout/` PR |
-| Builder | nightly 11:47 PM and 2:13 AM | Fixes rejected PRs first, else builds the best ready task, opens a `loop/` PR |
-| Gatekeeper | nightly 1:19 AM and 3:41 AM | Verifies every open PR independently, merges or rejects it, writes the Forge report to Drive |
+| Builder | nightly 12:13 AM and 2:13 AM | Fixes rejected PRs first, else builds the best ready task, opens a `loop/` PR |
+| Gatekeeper | nightly 1:19 AM and 3:19 AM | Verifies every open PR independently, merges or rejects it, writes the Forge report to Drive |
 
 ## Universal rules (every agent, every run)
 1. If `FORGE_PAUSE` exists on `forge-lab` main, end the run with "PAUSED". This is Andrew's kill switch.
