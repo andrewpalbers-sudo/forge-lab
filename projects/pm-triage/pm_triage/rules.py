@@ -1,37 +1,46 @@
 """Safety rules that escalate a ticket to emergency whatever the model says.
 
-The rules are deliberately conservative: a negated mention ("no gas smell now") still
-escalates, because a false alarm costs a phone call and a missed gas leak costs far more.
-A chirping smoke alarm (low battery) or an expired extinguisher is not a fire; an alarm
-that is going off is. Any carbon monoxide alarm escalates, chirping or not.
+Each rule looks for a hazard word near a failure or alarm word within one sentence
+("gas ... smell", "furnace ... died"), not for fixed phrases, so plain tenant wording
+still matches. The rules are deliberately conservative: a negated mention ("no gas smell
+now") still escalates, because a false alarm costs a phone call and a missed gas leak
+costs far more. Equipment named after a hazard (a chirping smoke alarm, an expired fire
+extinguisher, a heat lamp) is not a hazard; an alarm going off is. Any carbon monoxide
+alarm escalates, chirping or not.
 """
 from __future__ import annotations
 
 import re
 
-_BROKEN = r"(?:(?:is|has) )?(?:out\b(?! of)|dead|broken|stopped|not working|isn'?t working|doesn'?t work|won'?t (?:turn on|work|come on))"
+_NEAR = r"[^.!?\n]{0,25}?"  # same sentence, a few words apart
+_FAILED = (
+    r"(?:went out|(?:is |'s )out\b(?! of control)|out of order|died|dead|quit|broken|stopped|"
+    r"not working|isn'?t working|doesn'?t work|won'?t (?:turn on|work|come on))"
+)
 
 SAFETY_RULES: tuple[tuple[str, str], ...] = (
     (
         "gas",
-        r"(?i:\bgas (?:leak|smell|odou?r)|\bgas (?:is |was )?leak(?:s|ed|ing)?\b|\bleak(?:s|ed|ing)? gas\b"
-        r"|\bsmell(?:s|ed|ing)? (?:of |like )?(?:gas|rotten eggs?)\b|\brotten eggs? (?:smell|odou?r)\b)",
+        rf"(?i:\b(?:gas|propane)\b{_NEAR}\b(?:smell|leak|odou?r)|\b(?:smell|leak|odou?r)\w*{_NEAR}\b(?:gas|propane)\b"
+        rf"|\bgassy\b|\brotten eggs? (?:smell|odou?r)|\bsmell\w* (?:of |like )?rotten eggs?\b)",
     ),
-    # Bare "CO" is case-sensitive and must not be "CO-OP" or "CO." so company names never match.
-    ("carbon monoxide", r"(?i:\bcarbon[- ]monoxide\b|\bco (?:alarm|detector)s?\b)|\bCO\b(?![-.])"),
+    # Bare "CO" is case-sensitive, and not "CO-OP" or a company "CO." followed by more lower-case text.
+    ("carbon monoxide", r"(?i:\bcarbon[- ]monoxide\b|\bco (?:alarm|detector)s?\b)|\bCO\b(?!-)(?!\.\s*[a-z])"),
     (
         "fire",
-        # Equipment named after fire or smoke ("fire extinguisher", "smoke alarm") is not a fire.
-        r"(?i:\bfire\b(?! (?:alarm|detector|extinguisher|escape|door)s?\b)|\bsmoke\b(?! (?:alarm|detector)s?\b)"
-        r"|\b(?:smoke|fire) (?:alarm|detector)s?\b[^.]{0,30}?\b(?:going off|went off|goes off|go off|sounding|won'?t stop)"
-        r"|\bsparking\b|\bsparked\b|\bsparks? (?:from|coming|flying|out|when)\b|\bburning smell\b)",
+        rf"(?i:\bfire\b(?! (?:alarm|detector|extinguisher|escape|door)s?\b)|\bsmoke\b(?! (?:alarm|detector)s?\b)"
+        rf"|\b(?:smoke|fire) (?:alarm|detector)s?\b{_NEAR}\b(?:going off|went off|goes off|go off|sounding|won'?t stop)"
+        rf"|\bspark(?:s|ed|ing)?\b(?! joy| plug)|\bflames?\b|\bburning smell\b)",
     ),
     (
         "flood",
         r"(?i:\bflood(?:s|ed|ing)?\b(?! insurance| zone)|\bburst pipes?\b|\bpipes? (?:has |have )?burst\b"
-        r"|\bwater (?:is )?(?:pouring|gushing|coming) (?:through|in|from|down)\b)",
+        r"|\bunder ?water\b|\bwater (?:is )?(?:pouring|gushing|coming|leaking) (?:through|in|from|down)\b)",
     ),
-    ("no heat", rf"(?i:\bno heat(?:ing)?\b(?! lamp)|\b(?:heat|heater|heating|furnace|boiler) {_BROKEN})"),
+    (
+        "no heat",
+        rf"(?i:\bno heat(?:ing)?\b(?! lamp)|\b(?:heat(?! lamp)|heater|heating|furnace|boiler)(?:'s)?\b{_NEAR}\b{_FAILED})",
+    ),
 )
 _COMPILED: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern)) for name, pattern in SAFETY_RULES

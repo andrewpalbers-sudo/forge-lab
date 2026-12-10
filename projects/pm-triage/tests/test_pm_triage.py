@@ -378,3 +378,55 @@ def test_cli_non_object_line_exits_2(tmp_path: Path) -> None:
     path.write_text("[1]\n", encoding="utf-8")
     assert main(["triage", str(path), "--fake"]) == 2
     assert main(["eval", "--fake", "--data", str(path)]) == 2
+
+
+# --- review round 2: proximity rules and header detection -------------------
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("The detector reads CO.", "carbon monoxide"),
+        ("outlet sparks", "fire"),
+        ("I saw sparks!", "fire"),
+        ("flames coming from the stove", "fire"),
+        ("the heat went out last night", "no heat"),
+        ("heat's out", "no heat"),
+        ("furnace died", "no heat"),
+        ("furnace went out", "no heat"),
+        ("heater is out of order", "no heat"),
+        ("the boiler quit", "no heat"),
+        ("water leaking through the ceiling", "flood"),
+        ("the basement is under water", "flood"),
+        ("smells gassy in here", "gas"),
+        ("propane smell by the grill", "gas"),
+    ],
+)
+def test_safety_rule_matches_round_two_phrasings(text: str, rule: str) -> None:
+    assert rule in safety_hits(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["heat lamp is broken", "please replace the spark plug on the mower", "oven takes long to heat up"],
+)
+def test_safety_rule_round_two_near_misses(text: str) -> None:
+    assert safety_hits(text) == ()
+
+
+def test_headerless_email_starting_with_header_word_keeps_that_line() -> None:
+    raw = "Date: whenever works, but there is a gas smell\nplease come"
+    t = normalize({"id": "h1", "channel": "email", "raw": raw})
+    assert t.text == "Date: whenever works, but there is a gas smell please come"
+    assert safety_hits(t.text) == ("gas",)
+
+
+def test_unknown_header_does_not_end_the_header_block() -> None:
+    raw = "From: tenant09@example.com\nCc: office@example.com\nSubject: Leak\n\nSink leaking"
+    t = normalize({"id": "h2", "channel": "email", "raw": raw})
+    assert (t.contact, t.text) == ("tenant09@example.com", "Leak. Sink leaking")
+
+
+def test_unit_header_and_sms_with_colon() -> None:
+    email = normalize({"id": "u1", "channel": "email", "raw": "Subject: x\nUnit: apartment 4b\n\nsink leak"})
+    sms = normalize({"id": "u2", "channel": "sms", "raw": "Unit: 4B fire in kitchen"})
+    assert (email.unit, sms.unit) == ("4B", "4B")

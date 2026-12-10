@@ -5,8 +5,9 @@ Raw record shapes (one JSON object per line in a .jsonl file):
 - sms:   {"id", "channel": "sms", "raw": "Unit 4B: <message>"}
 - form:  {"id", "channel": "form", "fields": {"unit", "name", "email", "description"}}
 
-Only known header names (Subject, From, To, Date, Unit) are read as headers, so a body
-line like "Note: gas leak" is never mistaken for one and dropped.
+An email has headers only when its first lines are header-shaped, include Subject or
+From, and end at a blank line; otherwise all of it is body, so a body line like
+"Note: gas leak" is never mistaken for a header and dropped.
 """
 from __future__ import annotations
 
@@ -16,8 +17,10 @@ from typing import Any
 from .schema import CHANNELS, Ticket
 
 # A unit id has a digit in it ("4B", "12", "3-C"), so "my a/c unit is leaking" finds none.
-_UNIT_RE = re.compile(r"\b(?:unit|apt\.?|apartment)\s*#?\s*([A-Za-z]?\d[A-Za-z0-9-]*)\b", re.IGNORECASE)
+_UNIT_RE = re.compile(r"\b(?:unit|apt\.?|apartment)\s*[:#]?\s*([A-Za-z]?\d[A-Za-z0-9-]*)\b", re.IGNORECASE)
 _HEADER_RE = re.compile(r"^(subject|from|to|date|unit):\s*(.*)$", re.IGNORECASE)
+_ANY_HEADER_RE = re.compile(r"^([A-Za-z][A-Za-z-]*):\s*(.*)$")
+_UNIT_PREFIX_RE = re.compile(r"^(?:unit|apt\.?|apartment)\s*#?\s*", re.IGNORECASE)
 
 
 class NormalizeError(ValueError):
@@ -38,20 +41,36 @@ def _field(fields: dict[str, Any], name: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _split_headers(lines: list[str]) -> tuple[dict[str, str], int]:
+    """Read a header block only if it has a Subject or From line and ends at a blank line.
+
+    Otherwise the whole email is body, so a first line like "Date: whenever, gas smell"
+    is never dropped.
+    """
+    headers: dict[str, str] = {}
+    for i, line in enumerate(lines):
+        if not line.strip():
+            return (headers, i + 1) if {"subject", "from"} & set(headers) else ({}, 0)
+        match = _ANY_HEADER_RE.match(line.strip())
+        if not match:
+            return {}, 0
+        name = match.group(1).lower()
+        if _HEADER_RE.match(line.strip()):
+            headers[name] = match.group(2).strip()
+    return {}, 0
+
+
+def _unit_value(value: str) -> str:
+    return _UNIT_PREFIX_RE.sub("", value).strip().upper()
+
+
 def _from_email(raw: str) -> tuple[str, str, str]:
     lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    headers: dict[str, str] = {}
-    body_start = 0
-    for i, line in enumerate(lines):
-        match = _HEADER_RE.match(line.strip())
-        if not match:
-            break
-        headers[match.group(1).lower()] = match.group(2).strip()
-        body_start = i + 1
+    headers, body_start = _split_headers(lines)
     body = "\n".join(lines[body_start:])
     subject = headers.get("subject", "")
     text = _clean(f"{subject}. {body}" if subject and body.strip() else subject or body)
-    unit = headers.get("unit", "").upper() or _find_unit(f"{subject} {body}")
+    unit = _unit_value(headers.get("unit", "")) or _find_unit(f"{subject} {body}")
     return unit, headers.get("from", ""), text
 
 
