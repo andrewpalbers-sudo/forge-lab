@@ -1,0 +1,25 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest
+      - run: pytest -q tests
+      - name: project tests
+        run: |
+          set -e
+          for d in projects/*/; do
+            [ -d "$d" ] || continue
+            [ -f "$d/requirements.txt" ] && pip install -r "$d/requirements.txt"
+            if [ -d "$d/tests" ]; then (cd "$d" && python -m pytest -q); fi
+          done
