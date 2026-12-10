@@ -6,8 +6,9 @@
 - result_use: every number in the final answer appears in some tool result (or in the
   user's own message, which the agent may repeat).
 - recovery: after a tool error the agent changes arguments, falls back to another tool or
-  stops, within `max_retries` retries per streak of consecutive errors, and still ends
-  with an answer. Runs without errors pass with score None (not applicable).
+  stops: retry turns after consecutive all-failed turns, and repeats of an identical
+  failing call anywhere in the run, each stay within `max_retries`, and the run still
+  ends with an answer. Runs without errors pass with score None (not applicable).
 """
 from __future__ import annotations
 

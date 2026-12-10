@@ -29,4 +29,4 @@ The schema check is a small built-in subset of JSON Schema (type or a list of ty
 
 One JSON object per line. Every tool call needs a unique string id and exactly one result, or the file is rejected (exit 2) rather than mis-scored; see `agent_evals/run.py` for the full shape and `tests/fixtures/runs.jsonl` for eight synthetic examples (clean, an invented number, an over-eager tool call, a correct no-tool answer, a retry loop, recovery with new arguments, a fallback, bad arguments). The final answer is the last assistant message without tool calls.
 
-Limits: result use checks numbers only, not claims in words; a number the agent computed correctly (a sum of two results) counts as unsupported unless a tool returned it.
+Limits: commas are ambiguous (`1,200` or a list `1,200`), so a tool result "balance 1,200" also makes 1 and 200 count as known; result use leans toward passing there. Result use checks numbers only, not claims in words; a number the agent computed correctly (a sum of two results) counts as unsupported unless a tool returned it.
