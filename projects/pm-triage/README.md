@@ -8,10 +8,12 @@ pip install -r requirements.txt
 python -m pm_triage eval --fake             # metrics on the 60 labeled synthetic tickets
 python -m pm_triage eval --fake --json
 python -m pm_triage triage requests.jsonl --fake [--json]
+python -m pm_triage guard tests/fixtures/guard/orders.csv --vendors tests/fixtures/guard/vendors.csv \
+    --owners tests/fixtures/guard/owners.csv --as-of 2026-12-10 [--stale-days 7] [--json]
 python -m pytest -q                         # or, from the repo root: pytest projects/pm-triage -q
 ```
 
-Exit code 0 on success, 2 on bad input or when `--fake` is missing (no real model client ships yet).
+Exit code 0 on success, 2 on bad input or when `--fake` is missing from `eval`/`triage` (no real model client ships yet; `guard` needs no model).
 
 ## Pieces
 
@@ -21,6 +23,7 @@ Exit code 0 on success, 2 on bad input or when `--fake` is missing (no real mode
 | `classifier.py` | `LLMClient` protocol (`complete(prompt) -> str`), the prompt, a strict reply parser and `FakeLLM` |
 | `rules.py` | safety patterns; a match escalates to `emergency` |
 | `triage.py` | model result + rules → `TriageResult` (keeps `model_urgency` and `rule_hits` for audit) |
+| `guard.py` | pre-dispatch checks of work orders against vendor and owner CSVs (below) |
 | `evaluate.py` | category accuracy, urgency accuracy, emergency recall (with and without rules), rule false alarms |
 
 **Strict parsing.** The model must reply with exactly `{"category": ..., "urgency": ...}` using the known labels. Anything else (extra text, unknown label, wrong case, extra keys, a client error) becomes `other` / `urgent` with `needs_review: true`, so a bad reply can only send a ticket to a human, never quietly downgrade it.
@@ -32,3 +35,16 @@ Exit code 0 on success, 2 on bad input or when `--fake` is missing (no real mode
 `FakeLLM` guesses from keywords and never answers `emergency`: it plays a model that under-calls urgency. `eval --fake` therefore shows the model alone at emergency recall 0.0 and the full pipeline at 1.0, which is the point of the rules layer. `data/tickets.jsonl` holds 60 synthetic tickets (14 emergencies, 20 urgent, 26 routine) across all three channels; every name and address is invented, emails use example.com.
 
 Limits: the fixture's emergencies are all safety-keyword cases (in varied phrasings: "I smelled gas", "a pipe burst", "heat isnt working", "smoke alarms are going off"), so recall 1.0 here says the rules cover those phrasings, not every emergency a tenant can describe. Real accuracy needs a real client and real (consented, anonymized) tickets.
+
+## Dispatch guard
+
+`guard` checks each open work order before a vendor is sent, as plain code with exact results, and prints one decision with its reasons per order:
+
+| Decision | When |
+|---|---|
+| `block` | the vendor is unknown, or its insurance certificate is missing or expired (valid through the expiry date). Emergencies are blocked too: send an insured vendor instead |
+| `hold` | the estimate exceeds the owner's approval limit and the order isn't marked `approved=yes`, or the owner is unknown |
+| `dispatch` | otherwise; an emergency (the safety rules above, run on the description) is never held for the limit: it goes out with `notify_owner` |
+| `closed` | the order's status is closed; nothing is checked |
+
+Any open order older than `--stale-days` (default 7) is flagged `stale` whatever its decision. CSV columns: orders `order_id, owner_id, vendor_id, description, estimate, opened, status, approved`; vendors `vendor_id, name, insurance_expires`; owners `owner_id, name, approval_limit`. A bad date, amount, status or duplicate id exits 2 rather than guessing.

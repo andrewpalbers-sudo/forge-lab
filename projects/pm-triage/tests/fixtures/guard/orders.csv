@@ -1,0 +1,10 @@
+order_id,owner_id,vendor_id,description,estimate,opened,status,approved
+W1,O1,V1,Replace kitchen faucet cartridge,180,2026-12-08,open,
+W2,O1,V2,Rewire bedroom outlet,220,2026-12-09,open,
+W3,O2,V3,Annual furnace service,300,2026-12-09,open,
+W4,O1,V1,Replace water heater,1400,2026-12-07,open,
+W5,O1,V1,Burst pipe under sink; water pouring into unit below,900,2026-12-10,open,
+W6,O2,V4,Patch drywall in hallway,250,2026-11-20,open,
+W7,O1,V1,Replace water heater,1400,2026-12-07,open,yes
+W8,O2,V2,Gas smell near furnace,800,2026-12-10,open,
+W9,O1,V1,Fix closet door,90,2026-10-01,closed,
