@@ -17,7 +17,11 @@ from dataclasses import dataclass, field
 from .run import Run
 from .schema_check import validate
 
-_NUMBER_RE = re.compile(r"(?<![\w.])[-+]?\$?\d[\d,]*(?:\.\d+)?%?(?![\w])")
+# Thousands groups must be exactly three digits; "1,20" is no number and "[950,950]" is read
+# as one grouped number here, so tool results are also read with commas as separators.
+_EXP = r"(?:[eE][-+]?\d+)?"
+_NUMBER_RE = re.compile(rf"(?<![\w.,])[-+]?\$?(?:\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.\d+)?{_EXP}%?(?!\w)(?!,\d)")
+_PLAIN_NUMBER_RE = re.compile(rf"(?<![\w.])[-+]?\d+(?:\.\d+)?{_EXP}(?!\w)")
 
 
 @dataclass(frozen=True)
@@ -62,11 +66,10 @@ def argument_errors(run: Run) -> list[list[str]]:
     """For each call in order, every reason its arguments are invalid ([] = valid)."""
     out: list[list[str]] = []
     for call in run.calls:
-        schema = run.tools.get(call.name)
-        if not isinstance(schema, dict):
+        if call.name not in run.tools:
             out.append([f"{call.id}: unknown tool {call.name!r}"])
         else:
-            out.append([f"{call.id} {call.name}: {e}" for e in validate(call.arguments, schema)])
+            out.append([f"{call.id} {call.name}: {e}" for e in validate(call.arguments, run.tools[call.name])])
     return out
 
 
@@ -80,43 +83,72 @@ def score_arguments(run: Run) -> LayerResult:
 
 
 def numbers(text: str) -> list[tuple[str, float]]:
-    """(as written, value) for every number in the text; '$1,200', '1200' and '1200.0' share a value."""
+    """(as written, value) for every number in the text; '$1,200', '1200' and '1200.00' share a value."""
     found = []
-    for raw in _NUMBER_RE.findall(text):
-        cleaned = raw.replace("$", "").replace(",", "").rstrip("%")
-        try:
-            found.append((raw, round(float(cleaned), 6)))
-        except ValueError:
-            continue
+    for match in _NUMBER_RE.finditer(text):
+        raw = match.group(0)
+        found.append((raw, round(float(raw.replace("$", "").replace(",", "").rstrip("%")), 6)))
     return found
+
+
+def _known_values(texts: tuple[str, ...]) -> set[float]:
+    """Every value a source text can mean: grouped ('1,200') and comma-separated ('[950,950]')."""
+    known: set[float] = set()
+    for text in texts:
+        known |= {v for _, v in numbers(text)}
+        known |= {round(float(m), 6) for m in _PLAIN_NUMBER_RE.findall(text)}
+    return known
+
+
+def _supported(raw: str, value: float, known: set[float]) -> bool:
+    """A percent may also appear as a fraction in the source ('45%' vs 0.45)."""
+    return value in known or (raw.endswith("%") and round(value / 100, 6) in known)
 
 
 def score_result_use(run: Run) -> LayerResult:
     quoted = numbers(run.final_answer)
     if not quoted:
         return LayerResult(None, True)
-    known = {v for text in (*run.tool_results, run.user_text) for _, v in numbers(text)}
-    unsupported = [raw for raw, value in quoted if value not in known]
+    known = _known_values((*run.tool_results, run.user_text))
+    unsupported = [raw for raw, value in quoted if not _supported(raw, value, known)]
     detail = tuple(f"number not in any tool result: {raw}" for raw in unsupported)
     return LayerResult(round(1 - len(unsupported) / len(quoted), 4), not unsupported, detail)
 
 
+def _failed_turn_streaks(run: Run) -> list[tuple[int, int]]:
+    """(turn, consecutive failed turns ending there) for each turn whose calls all errored."""
+    turns: dict[int, list[bool]] = {}
+    for call in run.calls:
+        turns.setdefault(call.turn, []).append(call.error)
+    streaks, streak = [], 0
+    for turn in sorted(turns):
+        streak = streak + 1 if all(turns[turn]) else 0
+        if streak:
+            streaks.append((turn, streak))
+    return streaks
+
+
 def score_recovery(run: Run) -> LayerResult:
+    """Two limits, both `max_retries`: retry turns after consecutive all-failed turns (parallel
+    calls in one message are one attempt), and repeats of an identical call after it failed,
+    counted across the whole run so unrelated successful calls in between don't reset them."""
     if not any(c.error for c in run.calls):
         return LayerResult(None, True)
     detail: list[str] = []
-    streak = 0
-    previous_failed_key = ""
-    for call in run.calls:
-        if not call.error:
-            streak, previous_failed_key = 0, ""
-            continue
-        if streak and call.key() == previous_failed_key:
-            detail.append(f"{call.id}: repeated the same failing call unchanged")
-        streak += 1
-        previous_failed_key = call.key()
+    for turn, streak in _failed_turn_streaks(run):
         if streak - 1 > run.max_retries:
-            detail.append(f"{call.id}: retry {streak - 1} exceeds the limit of {run.max_retries}")
+            detail.append(f"turn {turn}: retry {streak - 1} after errors exceeds the limit of {run.max_retries}")
+    failed_before: dict[str, int] = {}
+    for call in run.calls:
+        repeats = failed_before.get(call.key(), 0)
+        if repeats:
+            detail.append(f"{call.id}: repeated the same failing call unchanged")
+            if repeats > run.max_retries:
+                detail.append(f"{call.id}: identical retry {repeats} exceeds the limit of {run.max_retries}")
+        if call.error:
+            failed_before[call.key()] = repeats + 1
+        else:
+            failed_before.pop(call.key(), None)  # it works now; it is no longer a failing call
     over_limit = any("exceeds the limit" in d for d in detail)
     if not run.final_answer:
         detail.append("ended without a final answer after a tool error")

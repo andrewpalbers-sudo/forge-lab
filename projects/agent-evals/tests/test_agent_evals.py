@@ -224,3 +224,106 @@ def test_cli_text_report_and_exit_codes(tmp_path: Path, capsys: pytest.CaptureFi
     bad.write_text("{not json\n", encoding="utf-8")
     assert main(["report", str(bad)]) == 2
     assert main(["report", str(tmp_path / "missing.jsonl")]) == 2
+
+
+# --- review round 1 ---------------------------------------------------------
+
+def test_compact_json_arrays_are_read_as_separate_numbers() -> None:
+    msgs = [USER, _call("c1", "lookup", "x"), _res("c1", '{"payments":[950,950,950],"total":2850}'),
+            {"role": "assistant", "content": "You paid $950 three times, $2,850 in total."}]
+    assert score_result_use(_run(msgs, ["lookup"])).passed
+
+
+def test_bad_thousands_grouping_is_not_a_number() -> None:
+    assert numbers("1,20") == []
+    assert [v for _, v in numbers("1,200 and 12,345,678")] == [1200.0, 12345678.0]
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [("rate 1.2e-05.", [1.2e-05]), ("down -3 today", [-3.0]), ("on 2026-12-10", [2026.0]), ("was 7.", [7.0])],
+)
+def test_number_edge_cases(text: str, values: list[float]) -> None:
+    assert [v for _, v in numbers(text)][: len(values)] == values
+
+
+def test_percent_matches_a_fraction_in_the_source() -> None:
+    msgs = [USER, _call("c1", "lookup", "x"), _res("c1", '{"occupancy": 0.45}'),
+            {"role": "assistant", "content": "Occupancy is 45%."}]
+    assert score_result_use(_run(msgs, ["lookup"])).passed
+
+
+def test_interleaved_successes_do_not_hide_a_repeated_failing_call() -> None:
+    msgs = [USER]
+    for i in range(6):
+        msgs += [_call(f"f{i}", "lookup", "x"), _res(f"f{i}", "timeout", True),
+                 _call(f"s{i}", "backup", f"y{i}"), _res(f"s{i}", "ok")]
+    msgs.append(ANSWER)
+    result = score_recovery(_run(msgs, ["lookup", "backup"], max_retries=2))
+    assert not result.passed and any("identical retry 3 exceeds" in d for d in result.detail)
+
+
+def test_parallel_failed_calls_are_one_attempt() -> None:
+    parallel = {"role": "assistant", "tool_calls": [
+        {"id": f"p{i}", "name": "lookup", "arguments": {"q": f"q{i}"}} for i in range(4)]}
+    msgs = [USER, parallel] + [_res(f"p{i}", "bad", True) for i in range(4)] + [ANSWER]
+    assert score_recovery(_run(msgs, ["lookup"], max_retries=0)).passed
+
+
+def test_identical_call_that_later_succeeds_is_no_longer_failing() -> None:
+    msgs = [USER, _call("c1", "lookup", "x"), _res("c1", "timeout", True), _call("c2", "lookup", "x"), _res("c2", "ok"),
+            _call("c3", "lookup", "x"), _res("c3", "ok"), _call("c4", "lookup", "x"), _res("c4", "ok"), ANSWER]
+    assert score_recovery(_run(msgs, ["lookup"], max_retries=1)).passed
+
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [_call("c1", "lookup", "x"), _res("c1", "bad", True), _call("c1", "lookup", "y"), _res("c1", "bad", True)],
+        [{"role": "assistant", "tool_calls": [{"name": "lookup", "arguments": {"q": "x"}}]}],
+        [_call("c1", "lookup", "x"), _res("c1", "ok"), _res("c1", "ok")],
+        [_call("c1", "lookup", "x")],
+        [_call("c1", "lookup", "x"), {"role": "tool", "tool_call_id": {"a": 1}, "content": "ok"}],
+    ],
+)
+def test_mis_joinable_runs_are_format_errors(messages: list[dict[str, Any]]) -> None:
+    with pytest.raises(RunFormatError):
+        _run([USER, *messages, ANSWER], ["lookup"])
+
+
+@pytest.mark.parametrize(
+    ("value", "schema", "ok"),
+    [
+        ({"a": 1}, {"type": "object", "properties": {"a": True}}, True),
+        ({"a": 1}, {"type": "object", "properties": {"a": False}}, False),
+        (True, {"enum": [1]}, False),
+        (1.0, {"enum": [1]}, True),
+        (None, {"type": ["string", "null"]}, True),
+        (3, {"type": ["string", "null"]}, False),
+        ({"x": 5}, {"type": "object", "additionalProperties": {"type": "string"}}, False),
+        ({"a": 1}, {"type": "object", "required": 5, "properties": []}, True),
+    ],
+)
+def test_schema_validator_review_cases(value: Any, schema: Any, ok: bool) -> None:
+    assert (validate(value, schema) == []) is ok
+
+
+def test_boolean_tool_schema_is_a_known_tool() -> None:
+    run = parse_run({"id": "b", "tools": {"anything": True}, "expected_tools": ["anything"], "messages": [
+        USER, {"role": "assistant", "tool_calls": [{"id": "c1", "name": "anything", "arguments": {}}]},
+        _res("c1", "ok"), ANSWER]})
+    assert score_run(run).arguments.passed
+
+
+def test_cli_bad_input_exits_2_with_line_number(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    empty = tmp_path / "empty.jsonl"
+    empty.write_text("\n", encoding="utf-8")
+    assert main(["report", str(empty)]) == 2
+    binary = tmp_path / "bin.jsonl"
+    binary.write_bytes(b"\xff\xfe\x00bad")
+    assert main(["report", str(binary)]) == 2
+    weird = tmp_path / "weird.jsonl"
+    weird.write_text('{"id": "w", "expected_tools": [], "messages": [1]}\n', encoding="utf-8")
+    capsys.readouterr()
+    assert main(["report", str(weird)]) == 2
+    assert "weird.jsonl:1:" in capsys.readouterr().err

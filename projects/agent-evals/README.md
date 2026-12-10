@@ -19,14 +19,14 @@ Exit code 0 when every run passes every layer, 1 when any run fails one, 2 for b
 | selection | the set of tools called equals `expected_tools`; `[]` means no tool should be called | F1 of called vs expected names (1.0 for a correct no-tool run) | micro F1 over all runs |
 | arguments | every call names a tool in `tools` and its arguments pass that tool's JSON schema | share of valid calls | share of valid calls over all runs |
 | result_use | every number in the final answer appears in some tool result (or in the user's message) | share of supported numbers | pass rate over runs whose answer has numbers |
-| recovery | after a tool error, retries per streak of consecutive errors stay within `max_retries` (default 2), and the run still ends with an answer | 1 or 0 | pass rate over runs with an error |
+| recovery | after a tool error, (a) retry turns after consecutive all-failed turns stay within `max_retries` (default 2; parallel calls in one message are one attempt), (b) an identical call that failed is repeated at most `max_retries` times in the whole run, even with other calls in between, and (c) the run still ends with an answer | 1 or 0 | pass rate over runs with an error |
 
-A layer that doesn't apply (no calls, no numbers, no errors) scores `null` and passes. Numbers compare by value, so `$1,200`, `1200` and `1200.00` match; identifiers like `4B` or `c1` are not numbers. Recovery accepts a changed retry, a fallback to another tool, or stopping with an answer; identical retries are allowed inside the limit (a timeout may clear) but are named in the reasons.
+A layer that doesn't apply (no calls, no numbers, no errors) scores `null` and passes. Numbers compare by value, so `$1,200`, `1200` and `1200.00` match, and `45%` also matches `0.45`; thousands groups must be three digits, and tool results are also read with commas as separators so `[950,950]` holds 950. Identifiers like `4B` or `c1` are not numbers, and neither is a number glued to a unit (`99mph`), which result use therefore can't check. Recovery accepts a changed retry, a fallback to another tool, or stopping with an answer; identical retries are allowed inside the limit (a timeout may clear) but are named in the reasons.
 
-The schema check is a small built-in subset of JSON Schema (type, properties, required, additionalProperties false, enum, minimum/maximum, minLength/maxLength, items), so there are no dependencies.
+The schema check is a small built-in subset of JSON Schema (type or a list of types, properties, required, additionalProperties false or a schema, enum, minimum/maximum, minLength/maxLength, items, boolean schemas), so there are no dependencies. Arguments must be a JSON object, not a JSON-encoded string.
 
 ## Run format
 
-One JSON object per line; see `agent_evals/run.py` for the full shape and `tests/fixtures/runs.jsonl` for eight synthetic examples (clean, an invented number, an over-eager tool call, a correct no-tool answer, a retry loop, recovery with new arguments, a fallback, bad arguments). The final answer is the last assistant message without tool calls.
+One JSON object per line. Every tool call needs a unique string id and exactly one result, or the file is rejected (exit 2) rather than mis-scored; see `agent_evals/run.py` for the full shape and `tests/fixtures/runs.jsonl` for eight synthetic examples (clean, an invented number, an over-eager tool call, a correct no-tool answer, a retry loop, recovery with new arguments, a fallback, bad arguments). The final answer is the last assistant message without tool calls.
 
 Limits: result use checks numbers only, not claims in words; a number the agent computed correctly (a sum of two results) counts as unsupported unless a tool returned it.

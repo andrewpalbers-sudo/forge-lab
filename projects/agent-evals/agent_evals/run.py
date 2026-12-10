@@ -6,6 +6,7 @@ One run per JSON line:
   "tools": {"<name>": <JSON schema for its arguments>, ...},
   "expected_tools": ["get_weather"],          # [] = no tool should be called
   "max_retries": 2,                            # optional, default 2
+  # every tool call needs a unique string id and exactly one tool result
   "messages": [
     {"role": "user", "content": "..."},
     {"role": "assistant", "tool_calls": [{"id": "c1", "name": "get_weather", "arguments": {...}}]},
@@ -33,7 +34,8 @@ class ToolCall:
     id: str
     name: str
     arguments: Any
-    error: bool | None = None  # None until its result is seen
+    turn: int = 0  # index of the assistant message that made the call
+    error: bool = False
     result: str = ""
 
     def key(self) -> str:
@@ -59,26 +61,41 @@ def _require(cond: bool, run_id: str, msg: str) -> None:
 
 
 def _calls(messages: list[Any], run_id: str) -> tuple[list[ToolCall], list[str]]:
-    """Tool calls in order, each joined to its result; plus every tool result's text."""
+    """Tool calls in order, each joined to exactly one result; plus every tool result's text.
+
+    Calls in the same assistant message share a `turn` (parallel calls, not retries).
+    Missing or duplicate call ids, a second result for a call, and a call that never gets
+    a result are format errors, so a run can't be mis-joined into a pass.
+    """
     calls: list[ToolCall] = []
     index: dict[str, int] = {}
+    answered: set[str] = set()
     results: list[str] = []
+    turn = 0
     for msg in messages:
         _require(isinstance(msg, dict), run_id, "each message must be an object")
-        if msg.get("role") == "assistant":
-            for raw in msg.get("tool_calls") or []:
+        if msg.get("role") == "assistant" and msg.get("tool_calls"):
+            turn += 1
+            _require(isinstance(msg["tool_calls"], list), run_id, "'tool_calls' must be a list")
+            for raw in msg["tool_calls"]:
                 _require(isinstance(raw, dict) and isinstance(raw.get("name"), str), run_id, "bad tool call")
-                call_id = str(raw.get("id", len(calls)))
+                call_id = raw.get("id")
+                _require(isinstance(call_id, str) and bool(call_id), run_id, "every tool call needs a string id")
+                _require(call_id not in index, run_id, f"duplicate tool call id {call_id!r}")
                 index[call_id] = len(calls)
-                calls.append(ToolCall(id=call_id, name=raw["name"], arguments=raw.get("arguments")))
+                calls.append(ToolCall(id=call_id, name=raw["name"], arguments=raw.get("arguments"), turn=turn))
         elif msg.get("role") == "tool":
-            call_id = str(msg.get("tool_call_id"))
-            _require(call_id in index, run_id, f"tool result for unknown call {call_id!r}")
+            call_id = msg.get("tool_call_id")
+            _require(isinstance(call_id, str) and call_id in index, run_id, f"tool result for unknown call {call_id!r}")
+            _require(call_id not in answered, run_id, f"second result for call {call_id!r}")
+            answered.add(call_id)
             content = str(msg.get("content", ""))
             results.append(content)
             i = index[call_id]
             c = calls[i]
-            calls[i] = ToolCall(c.id, c.name, c.arguments, error=bool(msg.get("is_error")), result=content)
+            calls[i] = ToolCall(c.id, c.name, c.arguments, c.turn, error=bool(msg.get("is_error")), result=content)
+    missing = [c.id for c in calls if c.id not in answered]
+    _require(not missing, run_id, f"tool calls without a result: {missing}")
     return calls, results
 
 
@@ -108,12 +125,21 @@ def parse_run(data: Any) -> Run:
 
 
 def load_runs(path: Path) -> list[Run]:
+    """Every run in a JSON-lines file; raises RunFormatError (with the line number) on bad input."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise RunFormatError(f"{path}: not UTF-8 text") from exc
     runs = []
-    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    for n, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
             continue
         try:
             runs.append(parse_run(json.loads(line)))
         except json.JSONDecodeError as exc:
             raise RunFormatError(f"{path}:{n}: invalid JSON ({exc.msg})") from exc
+        except RunFormatError as exc:
+            raise RunFormatError(f"{path}:{n}: {exc}") from exc
+    if not runs:
+        raise RunFormatError(f"{path}: no runs")
     return runs
