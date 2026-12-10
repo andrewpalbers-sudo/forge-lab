@@ -1,6 +1,6 @@
 """python -m cc_grader <brief.txt> [--run-date YYYY-MM-DD] [--first-runs workers.json] [--json]
 
-Exit code 0 when every graded check passes and the self-check line agrees, else 1.
+Exit code 0 when every graded check passes and the self-check line agrees, 1 when not, 2 for bad input.
 """
 from __future__ import annotations
 
@@ -37,7 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--first-runs", help="JSON object: worker name -> first run date (YYYY-MM-DD)")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
-    report = grade(Path(args.file).read_text(encoding="utf-8"), args.run_date, _first_runs(args.first_runs))
+    try:
+        text = Path(args.file).read_text(encoding="utf-8")
+        first_runs = _first_runs(args.first_runs)
+    except (OSError, ValueError, AttributeError, TypeError) as e:  # missing file, bad JSON or bad date: usage error, not a grade
+        p.error(str(e))
+    report = grade(text, args.run_date, first_runs)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:

@@ -9,7 +9,7 @@ python -m cc_grader tests/fixtures/over_length.txt --run-date 2026-12-09 --json
 python -m pytest -q          # or, from the repo root: pytest projects/cc-grader -q
 ```
 
-Exit code 0 when every graded check passes and the self-check agrees, otherwise 1. `--run-date` defaults to the date in the title. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates for workers whose line doesn't carry `(first run YYYY-MM-DD)`.
+Exit code 0 when every graded check passes and the self-check agrees, 1 when not, 2 for bad input (missing file, unreadable `--first-runs`). `--run-date` defaults to the date in the title. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates for workers whose line doesn't carry `(first run YYYY-MM-DD)`.
 
 ## Checks
 
@@ -17,7 +17,7 @@ Exit code 0 when every graded check passes and the self-check agrees, otherwise 
 |---|---|
 | B1 | First line is `Morning Brief - <date>` and the date is the run date |
 | B2 | Sections `## Today`, `## Calendar`, `## Markets`, `## Workers` appear in that order |
-| B3 | Email-bound text is fewer than 450 words |
+| B3 | Email-bound text is fewer than 450 words (a word is a token with a letter or digit; `-` and `##` markers don't count) |
 | B5 | Every market bullet has `source: ...` and a time (`07:05`), or says `UNAVAILABLE` |
 | B6 | No worker bullet `- Name: FAILED` before that worker's first run date |
 | B7 | No drill outline (a heading with "Drill" or a line starting "Drill outline") in the email part |
@@ -25,7 +25,7 @@ Exit code 0 when every graded check passes and the self-check agrees, otherwise 
 
 B4 and B9 need judgment and are not graded. The email part is everything before a line `--- end of email ---` (the whole text if there is none).
 
-**Self-check comparison.** The brief's `Self-check: n/m ...` line agrees only when every graded FAIL is named there as `B<k> FAIL` and nothing it names as failing is graded PASS. A bare `9/9` next to a graded FAIL is a disagreement.
+**Self-check comparison.** The brief's `Self-check: n/m ...` line agrees only when every graded FAIL is named there as `B<k> FAIL` nothing it names as failing is graded PASS, and the n/m count fits (all passed exactly when no failure is named). A bare `9/9` next to a graded FAIL is a disagreement.
 
 ## Format assumption
 

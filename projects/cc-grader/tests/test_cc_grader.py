@@ -69,6 +69,7 @@ def test_cli_text_output_names_disagreement(capsys):
     ("Daily Notes - Wednesday, December 9, 2026", RUN),  # wrong name
     ("Morning Brief - someday", RUN),  # unreadable date
     ("Morning Brief - Thursday, December 10, 2026", RUN),  # not the run date
+    ("Morning Brief - Friday, December 9, 2026", RUN),  # weekday does not match the date
 ])
 def test_b1_title_fails(title, run_date):
     text = CLEAN.replace("Morning Brief - Wednesday, December 9, 2026", title)
@@ -99,6 +100,14 @@ def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():
     assert statuses(grade(after, RUN))["B3"] == "PASS"
 
 
+def test_b3_does_not_count_bullet_and_heading_markers():
+    bullets = "\n".join(f"- item{i} ok" for i in range(160))  # 480 raw tokens, 320 words
+    report = grade(CLEAN.replace("## Calendar", bullets + "\n\n## Calendar"), RUN)
+    detail = next(c.detail for c in report.checks if c.id == "B3")
+    assert statuses(report)["B3"] == "PASS" and detail.startswith(f"{word_count(CLEAN.split('---')[0]) + 320} ")
+    assert word_count("## Markets\n- S&P 500: 6,012.40 -- ok") == 5
+
+
 @pytest.mark.parametrize("line", [
     "- Gold: 2,410.00, 07:05 PT",  # no source
     "- Gold: 2,410.00, source: Example Metals Feed",  # no time
@@ -107,6 +116,25 @@ def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():
 def test_b5_market_line_without_source_and_time_fails(line):
     text = CLEAN.replace("- Bitcoin: UNAVAILABLE (feed timed out)", line)
     assert statuses(grade(text, RUN))["B5"] == "FAIL"
+
+
+def test_b6_unreadable_first_run_date_is_fail_not_crash():
+    text = CLEAN.replace("- Weekly Review: NOT STARTED (first run 2026-12-13)", "- Weekly Review: FAILED (first run 2026-13-45)")
+    report = grade(text, RUN)
+    assert statuses(report)["B6"] == "FAIL" and "unreadable" in next(c.detail for c in report.checks if c.id == "B6")
+
+
+def test_cli_bad_input_exits_2(tmp_path, capsys):
+    bad_json = tmp_path / "runs.json"
+    bad_json.write_text("{not json", encoding="utf-8")
+    bad_date = tmp_path / "dates.json"
+    bad_date.write_text('{"Weekly Review": "2026-13-45"}', encoding="utf-8")
+    for argv in ([str(tmp_path / "missing.txt")],
+                 [str(FIX / "clean.txt"), "--first-runs", str(bad_json)],
+                 [str(FIX / "clean.txt"), "--first-runs", str(bad_date)]):
+        with pytest.raises(SystemExit) as e:
+            main(argv)
+        assert e.value.code == 2
 
 
 def test_b6_uses_first_runs_mapping_and_skips_without_run_date():
@@ -122,6 +150,8 @@ def test_b7_drill_outline_in_email_part_fails():
     assert statuses(grade(text, RUN))["B7"] == "FAIL"
     inline = CLEAN.replace("Self-check:", "Drill outline: chunk overlap.\n\nSelf-check:")
     assert statuses(grade(inline, RUN))["B7"] == "FAIL"
+    bullet = CLEAN.replace("## Workers", "- Drill outline: chunk overlap.\n\n## Workers")
+    assert statuses(grade(bullet, RUN))["B7"] == "FAIL"
 
 
 @pytest.mark.parametrize("old, new", [
@@ -145,6 +175,13 @@ def test_self_check_that_names_the_real_failure_agrees():
     text = (FIX / "over_length.txt").read_text(encoding="utf-8").replace("Self-check: 9/9", "Self-check: 8/9 (B3: FAILED, 614 words)")
     report = grade(text, RUN)
     assert report.failed == ["B3"] and report.self_check["agrees"]
+
+
+def test_self_check_count_contradicting_named_failure_disagrees():
+    text = (FIX / "over_length.txt").read_text(encoding="utf-8").replace("Self-check: 9/9", "Self-check: 9/9 (B3 FAIL)")
+    report = grade(text, RUN)
+    assert report.self_check["missed_failures"] == [] and not report.self_check["agrees"]
+    assert "contradict" in report.self_check["reason"]
 
 
 def test_missing_or_unreadable_self_check_disagrees():

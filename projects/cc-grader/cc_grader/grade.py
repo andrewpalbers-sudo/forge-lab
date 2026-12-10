@@ -2,7 +2,7 @@
 
 B1  title line names the brief: "Morning Brief - <date>", and the date is the run date
 B2  required sections appear in order: Today, Calendar, Markets, Workers
-B3  the email-bound text is fewer than 450 words
+B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
 B6  no worker is marked FAILED before its first run date
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
@@ -79,6 +79,9 @@ def check_title(brief: Brief, run_date: date | None) -> CheckResult:
     d = parse_date(m.group(1))
     if d is None:
         return CheckResult("B1", "FAIL", f"title date not readable: {m.group(1)!r}")
+    weekday = m.group(1).split(",")[0].strip()
+    if "," in m.group(1) and weekday.isalpha() and weekday.lower() not in (d.strftime("%A").lower(), d.strftime("%a").lower()):
+        return CheckResult("B1", "FAIL", f"{weekday} does not match {d} ({d.strftime('%A')})")
     if run_date and d != run_date:
         return CheckResult("B1", "FAIL", f"title date {d} is not the run date {run_date}")
     return CheckResult("B1", "PASS", f"title dated {d}")
@@ -95,7 +98,8 @@ def check_sections(brief: Brief) -> CheckResult:
 
 
 def word_count(text: str) -> int:
-    return len(re.findall(r"\S+", text))
+    """Words are tokens with a letter or digit, so bullet and heading markers ("-", "##") don't count."""
+    return sum(1 for t in re.findall(r"\S+", text) if re.search(r"\w", t) and not re.fullmatch(r"_+", t))
 
 
 def check_length(brief: Brief) -> CheckResult:
@@ -115,6 +119,7 @@ def check_markets(brief: Brief) -> CheckResult:
 
 
 def _first_run(tail: str, name: str, first_runs: dict[str, date]) -> date | None:
+    """Raises ValueError for an impossible date such as 2026-13-45."""
     m = _FIRST_RUN.search(tail)
     return date.fromisoformat(m.group(1)) if m else first_runs.get(name)
 
@@ -128,7 +133,10 @@ def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, dat
         if not m or m.group("status") != "FAILED":
             continue
         name = m.group("name").strip()
-        start = _first_run(m.group("tail"), name, first_runs)
+        try:
+            start = _first_run(m.group("tail"), name, first_runs)
+        except ValueError:
+            return CheckResult("B6", "FAIL", f"unreadable first run date for {name}")
         if start and start > run_date:
             early.append(f"{name} (first run {start})")
     if early:
@@ -138,7 +146,7 @@ def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, dat
 
 def check_drill(brief: Brief) -> CheckResult:
     hits = [h for h in brief.section_order if "drill" in h.lower()]
-    hits += [l.strip() for l in brief.email_lines if re.match(r"^\s*drill outline\b", l, re.I)]
+    hits += [l.strip() for l in brief.email_lines if re.match(r"^\s*(?:[-*]\s*)?drill outline\b", l, re.I)]
     if hits:
         return CheckResult("B7", "FAIL", f"drill outline in the email part: {hits[0]!r}")
     return CheckResult("B7", "PASS", "no drill outline in the email part")
@@ -175,8 +183,12 @@ def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
     named = set(claim["claimed_failures"])
     missed = sorted(failed - named)
     wrong = sorted(named & passing)
-    return {"claim": claim["line"], "agrees": not missed and not wrong,
-            "missed_failures": missed, "claimed_but_passing": wrong}
+    consistent = (claim["passed"] == claim["total"]) == (not named)  # "9/9 (B3 FAIL)" contradicts itself
+    result = {"claim": claim["line"], "agrees": not missed and not wrong and consistent,
+              "missed_failures": missed, "claimed_but_passing": wrong}
+    if not consistent:
+        result["reason"] = "the n/m count and the named failures contradict each other"
+    return result
 
 
 def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] | None = None) -> Report:
