@@ -41,23 +41,27 @@ def _field(fields: dict[str, Any], name: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _split_headers(lines: list[str]) -> tuple[dict[str, str], int]:
+def _split_headers(lines: list[str]) -> tuple[dict[str, str], list[str], int]:
     """Read a header block only if it has a Subject or From line and ends at a blank line.
 
-    Otherwise the whole email is body, so a first line like "Date: whenever, gas smell"
-    is never dropped.
+    Returns (known headers, unknown header lines, body start). Unknown header lines
+    ("Urgent: gas leak") are kept as text. Without a valid block the whole email is body,
+    so a first line like "Date: whenever, gas smell" is never dropped.
     """
     headers: dict[str, str] = {}
+    extra: list[str] = []
     for i, line in enumerate(lines):
         if not line.strip():
-            return (headers, i + 1) if {"subject", "from"} & set(headers) else ({}, 0)
+            return (headers, extra, i + 1) if {"subject", "from"} & set(headers) else ({}, [], 0)
         match = _ANY_HEADER_RE.match(line.strip())
         if not match:
-            return {}, 0
-        name = match.group(1).lower()
-        if _HEADER_RE.match(line.strip()):
-            headers[name] = match.group(2).strip()
-    return {}, 0
+            return {}, [], 0
+        known = _HEADER_RE.match(line.strip())
+        if known:
+            headers[known.group(1).lower()] = known.group(2).strip()
+        elif match.group(1).lower() != "cc":
+            extra.append(line.strip())
+    return {}, [], 0
 
 
 def _unit_value(value: str) -> str:
@@ -66,8 +70,8 @@ def _unit_value(value: str) -> str:
 
 def _from_email(raw: str) -> tuple[str, str, str]:
     lines = raw.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    headers, body_start = _split_headers(lines)
-    body = "\n".join(lines[body_start:])
+    headers, extra, body_start = _split_headers(lines)
+    body = "\n".join(extra + lines[body_start:])
     subject = headers.get("subject", "")
     text = _clean(f"{subject}. {body}" if subject and body.strip() else subject or body)
     unit = _unit_value(headers.get("unit", "")) or _find_unit(f"{subject} {body}")

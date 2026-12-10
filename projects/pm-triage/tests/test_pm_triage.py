@@ -430,3 +430,10 @@ def test_unit_header_and_sms_with_colon() -> None:
     email = normalize({"id": "u1", "channel": "email", "raw": "Subject: x\nUnit: apartment 4b\n\nsink leak"})
     sms = normalize({"id": "u2", "channel": "sms", "raw": "Unit: 4B fire in kitchen"})
     assert (email.unit, sms.unit) == ("4B", "4B")
+
+
+def test_unknown_header_line_text_is_kept() -> None:
+    raw = "Subject: help\nUrgent: gas leak in kitchen\n\nplease come"
+    t = normalize({"id": "h3", "channel": "email", "raw": raw})
+    assert t.text == "help. Urgent: gas leak in kitchen please come"
+    assert safety_hits(t.text) == ("gas",)
