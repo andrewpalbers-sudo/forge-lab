@@ -23,20 +23,22 @@ ACRONYMS = frozenset({
     "PASS", "FAIL", "FAILED", "UNAVAILABLE",  # status words in self-check and report formats
     "README", "RULES", "GOALS",  # file and Command Center doc names
 })
+REFERENCE_PREFIXES = frozenset({"R"})  # rule references like R14, never check IDs
 CHECKS, SELF_CHECK, COSTLY = "CHECKS", "SELF-CHECK", "COSTLY MISTAKE"
 
-# A section marker: optional '#'s and '**', the name, an optional "(note)", optional ':' then any text.
+# A section marker: optional '#'s and '**', the name, an optional "(note)", optional ':' or dash, then text.
 _MARKER = re.compile(
-    r"^\s*(?P<hashes>#{0,6})\s*[*_]{0,2}\s*(?P<name>CHECKS|SELF[- ]CHECK|COSTLY MISTAKES?)\b"
-    r"\s*[*_]{0,2}\s*(?:\([^)]*\))?\s*(?P<colon>:?)\s*[*_]{0,2}\s*(?P<rest>.*)$",
+    r"^\s*(?P<hashes>#{0,6})\s*(?P<bold>[*_]{0,2})\s*(?P<name>CHECKS|SELF[- ]CHECK|COSTLY MISTAKES?)\b"
+    r"\s*[*_]{0,2}\s*(?:\([^)]*\))?\s*(?P<sep>:|[-–—]+)?\s*[*_]{0,2}\s*(?P<rest>.*)$",
     re.I,
 )
 _ID_TOKEN = r"(?P<prefix>[A-Z]{1,3})(?P<num>\d+)(?![^\W_])"
 _CHECK_LINE = re.compile(r"^ ?(?:[-*]\s+|\d+[.)]\s+)?(?:\*\*|__)?" + _ID_TOKEN)
 _ID = re.compile(r"(?<![\w])([A-Za-z]{1,3})(\d+)(?![\w])")
-_PLAIN_HEADING = re.compile(r"^\s*(?:#.*|(?:\*\*|__)[^*_]+(?:\*\*|__):?|[A-Za-z][A-Za-z ]{0,40}:)\s*$")
+_HARD_HEADING = re.compile(r"^\s*(?:#.*|(?:\*\*|__)[^*_]+(?:\*\*|__):?)\s*$")
+_LABEL = re.compile(r"^[A-Za-z][A-Za-z ]{0,40}:\s*$")
 _CODE_SPAN = re.compile(r"`[^`]*`")
-_TOKEN = re.compile(r"[\w'’]+(?:\.\w+)*")  # "TASK.md" stays one token
+_TOKEN = re.compile(r"[\w'’‘]+(?:\.\w+)*")  # "TASK.md" stays one token
 _SHOUT = re.compile(r"[^\W\d_]{2,}(?:['’][^\W\d_]+)?")
 _MARKER_NAMES = re.compile(r"\b(?:SELF[- ]CHECK|COSTLY MISTAKES?|CHECKS)\b")
 
@@ -74,7 +76,8 @@ def _marker(line: str, i: int) -> Marker | None:
     raw = m.group("name")
     name = CHECKS if raw.upper() == CHECKS else SELF_CHECK if raw.upper().startswith("SELF") else COSTLY
     rest = m.group("rest").strip()
-    if rest and not m.group("colon"):
+    emphasised = bool(m.group("bold")) or raw.isupper()
+    if rest and not m.group("sep") and not (name == COSTLY and emphasised):
         return None  # prose such as "Checks are run daily", not a marker
     if name == CHECKS and rest:
         return None
@@ -93,22 +96,39 @@ def word_count(text: str) -> int:
 
 
 def _section(spec: Spec, start: Marker) -> list[str]:
-    """Lines after a marker up to the next marker or heading-like line."""
+    """Lines after a marker up to the next marker, '#' heading or bold-only line."""
     out = []
     marker_lines = {m.line for m in spec.markers}
     for i in range(start.line + 1, len(spec.lines)):
-        if i in marker_lines or _PLAIN_HEADING.match(spec.lines[i]):
+        if i in marker_lines or _HARD_HEADING.match(spec.lines[i]):
             break
         out.append(spec.lines[i])
     return out
 
 
 def check_lines(spec: Spec) -> list[tuple[str, int]]:
-    """(prefix, number) for each check line under CHECKS. Indented lines are continuations."""
+    """(prefix, number) for each check line under CHECKS. Indented lines are continuations.
+
+    A 'Label:' line ends the checks only when the next check-like line restarts the numbering
+    (an example output), so a label between W3 and W4 doesn't cut the list short.
+    """
     start = spec.first(CHECKS)
     if start is None:
         return []
-    return [(m.group("prefix"), int(m.group("num"))) for m in map(_CHECK_LINE.match, _section(spec, start)) if m]
+    found: list[tuple[str, int]] = []
+    after_label = False
+    for line in _section(spec, start):
+        if _LABEL.match(line):
+            after_label = True
+            continue
+        m = _CHECK_LINE.match(line)
+        if not m:
+            continue
+        item = (m.group("prefix"), int(m.group("num")))
+        if after_label and found and item[1] <= found[-1][1]:
+            break
+        found.append(item)
+    return found
 
 
 def check_words(spec: Spec) -> RuleResult:
@@ -151,8 +171,8 @@ def check_costly_mistake(spec: Spec) -> RuleResult:
     existing = {f"{p}{n}" for p, n in checks}
     prefixes = {p for p, _ in checks}
     named = [f"{p.upper()}{n}" for t in texts for p, n in _ID.findall(t)]
-    # IDs with another prefix (a rule like R14) are references, not check names.
-    ours = [i for i in named if re.match(r"[A-Z]+", i).group() in prefixes] if prefixes else named
+    # Rule references (R14) are not check names, unless the checks themselves use that prefix.
+    ours = [i for i in named if re.match(r"[A-Z]+", i).group() not in REFERENCE_PREFIXES - prefixes]
     if not ours:
         return RuleResult("L3", "FAIL", "COSTLY MISTAKE names no check ID")
     unknown = list(dict.fromkeys(i for i in ours if i not in existing))
@@ -171,24 +191,31 @@ def check_self_check(spec: Spec) -> RuleResult:
 
 
 def _is_shouting(token: str, ok: frozenset[str]) -> bool:
-    token = token.strip("_")
+    token = token.strip("_'’‘")
     if not _SHOUT.fullmatch(token) or token != token.upper():
         return False  # IDs (W1), identifiers (FOO_BAR), mixed case and single letters
     return re.split(r"['’]", token)[0] not in ok
 
 
+def _fenced_lines(lines: list[str]) -> set[int]:
+    """Indexes of lines inside closed ``` or ~~~ fences (a fence left open hides nothing)."""
+    fences = [i for i, line in enumerate(lines) if line.lstrip().startswith(("```", "~~~"))]
+    inside: set[int] = set()
+    for open_, close in zip(fences[0::2], fences[1::2]):
+        inside.update(range(open_, close + 1))
+    return inside
+
+
 def shouting_words(spec: Spec, allow: frozenset[str] = frozenset()) -> list[tuple[int, str]]:
     """(line number, word) for each all-caps word outside IDs, markers, code and allowed acronyms."""
     ok = ACRONYMS | {a.upper() for a in allow}
-    hits, fenced = [], False
+    hits = []
+    code = _fenced_lines(spec.lines)
     for i, line in enumerate(spec.lines, start=1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fenced = not fenced
-            continue
-        if fenced:
+        if i - 1 in code:
             continue
         text = _MARKER_NAMES.sub(" ", _CODE_SPAN.sub(" ", line))
-        hits += [(i, t.strip("_")) for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
+        hits += [(i, t.strip("_'’‘")) for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
     return hits
 
 

@@ -150,10 +150,49 @@ def test_costly_mistake_naming_unknown_id_fails():
     assert "W8" in detail(text, "L3")
 
 
+def test_costly_mistake_with_wrong_prefix_fails():
+    only_fails(CLEAN.replace("(W2)", "(B2)"), "L3")
+
+
 def test_costly_mistake_naming_only_other_prefix_fails():
     text = CLEAN.replace("(W2)", "(B2)").replace("(W3)", "(B3)")
     only_fails(text, "L3")
-    assert "names no check ID" in detail(text, "L3")
+    assert "B2, B3" in detail(text, "L3")
+
+
+def test_costly_mistake_typo_next_to_valid_id_fails():
+    text = CLEAN.replace("(W3)", "(Q3)")
+    only_fails(text, "L3")
+    assert "Q3" in detail(text, "L3")
+
+
+def test_costly_mistake_only_rule_reference_fails():
+    line = next(l for l in CLEAN.splitlines() if l.startswith("COSTLY MISTAKE"))
+    only_fails(CLEAN.replace(line, "COSTLY MISTAKE: breaking R14."), "L3")
+
+
+def test_r_prefix_checks_are_still_checked():
+    text = CLEAN
+    for i in range(1, 7):
+        text = text.replace(f"W{i}", f"R{i}")
+    assert set(statuses(text).values()) == {"PASS"}
+    only_fails(text.replace("(R3)", "(R9)"), "L3")
+
+
+@pytest.mark.parametrize("old,new", [
+    ("COSTLY MISTAKE:", "COSTLY MISTAKE —"),
+    ("COSTLY MISTAKE:", "COSTLY MISTAKE -"),
+    ("COSTLY MISTAKE:", "**Costly mistake**"),
+    ("COSTLY MISTAKE:", "COSTLY MISTAKE"),
+])
+def test_costly_mistake_without_colon_is_found(old, new):
+    text = CLEAN.replace(old, new)
+    assert set(statuses(text).values()) == {"PASS"}, lint(text)
+
+
+def test_prose_costly_mistake_without_separator_is_not_a_marker():
+    line = next(l for l in CLEAN.splitlines() if l.startswith("COSTLY MISTAKE"))
+    only_fails(CLEAN.replace(line, "Costly mistakes happen when W2 is skipped."), "L3")
 
 
 def test_costly_mistake_rule_reference_is_not_a_check_id():
@@ -273,6 +312,21 @@ def test_fenced_code_block_is_not_shouting():
     assert statuses(text + "SHOUT\n")["L5"] == "FAIL"
 
 
+@pytest.mark.parametrize("quoted", ["'NEVER'", "‘NEVER’", '"NEVER"'])
+def test_quoted_shouting_is_still_shouting(quoted):
+    text = CLEAN.replace("Scope: read only.", f"Scope: {quoted} write.")
+    only_fails(text, "L5")
+
+
+def test_contraction_is_one_word():
+    assert [w for _, w in shouting_words(parse_spec("DON'T stop\n"))] == ["DON'T"]
+
+
+def test_unclosed_fence_does_not_hide_shouting():
+    text = CLEAN.replace("Scope: read only.", "```\nScope: NEVER write.")
+    only_fails(text, "L5")
+
+
 def test_file_names_and_doc_names_are_fine():
     assert statuses(CLEAN + "\nFollow README.md, TASK.md, RULES and GOALS. Times in PDT.\n")["L5"] == "PASS"
 
@@ -298,6 +352,16 @@ def test_indented_continuation_starting_with_id_is_not_a_check():
 def test_checks_section_ends_at_plain_heading(heading):
     text = with_checks(_checks(6) + f"\n{heading}\nW1 PASS example\n")
     assert statuses(text)["L2"] == "PASS"
+
+
+def test_label_line_between_checks_does_not_end_list():
+    lines = _checks(6).replace("- W4:", "Example:\n- W4:")
+    assert statuses(with_checks(lines))["L2"] == "PASS"
+
+
+def test_label_line_under_self_check_is_content():
+    text = CLEAN.split("## SELF-CHECK")[0] + "## SELF-CHECK\nFormat:\nSelf-check n/6 with failed IDs.\n"
+    assert statuses(text)["L4"] == "PASS"
 
 
 @pytest.mark.parametrize("heading", ["## CHECKS (run each time)", "**CHECKS**", "CHECKS (6):"])
