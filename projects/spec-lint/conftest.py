@@ -1,4 +1,4 @@
-"""Lets `pytest projects/cc-grader` run from the repo root as well as from this folder."""
+"""Lets `pytest projects/spec-lint` run from the repo root as well as from this folder."""
 import sys
 from pathlib import Path
 

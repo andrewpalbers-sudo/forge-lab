@@ -150,8 +150,36 @@ def test_costly_mistake_naming_unknown_id_fails():
     assert "W8" in detail(text, "L3")
 
 
-def test_costly_mistake_with_wrong_prefix_fails():
-    only_fails(CLEAN.replace("(W2)", "(B2)"), "L3")
+def test_costly_mistake_naming_only_other_prefix_fails():
+    text = CLEAN.replace("(W2)", "(B2)").replace("(W3)", "(B3)")
+    only_fails(text, "L3")
+    assert "names no check ID" in detail(text, "L3")
+
+
+def test_costly_mistake_rule_reference_is_not_a_check_id():
+    text = CLEAN.replace("COSTLY MISTAKE:", "COSTLY MISTAKE (see R14):")
+    assert statuses(text)["L3"] == "PASS"
+    assert "R14" not in detail(text, "L3")
+
+
+def test_costly_mistake_unknown_id_with_our_prefix_still_fails_next_to_reference():
+    only_fails(CLEAN.replace("(W3)", "(W8, per R14)"), "L3")
+
+
+@pytest.mark.parametrize("old,new", [
+    ("COSTLY MISTAKE:", "COSTLY MISTAKES:"),
+    ("(W3)", "(w3)"),
+    ("COSTLY MISTAKE: ", "## COSTLY MISTAKE\n"),
+    ("COSTLY MISTAKE:", "**COSTLY MISTAKE:**"),
+])
+def test_costly_mistake_variants_pass(old, new):
+    text = CLEAN.replace(old, new)
+    assert set(statuses(text).values()) == {"PASS"}, lint(text)
+
+
+def test_costly_mistake_heading_with_empty_section_fails():
+    line = next(l for l in CLEAN.splitlines() if l.startswith("COSTLY MISTAKE"))
+    only_fails(CLEAN.replace(line, "## COSTLY MISTAKE\n"), "L3")
 
 
 def test_costly_mistake_below_checks_passes():
@@ -210,6 +238,99 @@ def test_allow_list_accepts_extra_acronym():
 
 def test_mixed_case_and_single_letters_are_fine():
     assert statuses(CLEAN + "\nI read A to Z in iOS and McDonald style.\n")["L5"] == "PASS"
+
+
+def test_multi_letter_ids_are_not_shouting():
+    text = CLEAN
+    for i in range(1, 7):
+        text = text.replace(f"W{i}", f"INB{i}")
+    assert set(statuses(text).values()) == {"PASS"}, lint(text)
+
+
+@pytest.mark.parametrize("line", [
+    "Set DOCQA_EMBEDDER=hash first.",
+    "Write FOO_BAR to the log.",
+    "Do not ever _ignore_ this.",
+])
+def test_identifiers_are_not_shouting_or_fragments(line):
+    assert statuses(CLEAN + "\n" + line + "\n")["L5"] == "PASS"
+
+
+def test_underscore_emphasis_is_still_shouting():
+    text = CLEAN.replace("Scope: read only.", "Scope: _NEVER_ write.")
+    only_fails(text, "L5")
+    assert "NEVER (line" in detail(text, "L5")
+
+
+def test_non_ascii_capitals_are_whole_words():
+    text = CLEAN + "\nÜBER ÉNORME\n"
+    assert [w for _, w in shouting_words(parse_spec(text))] == ["ÜBER", "ÉNORME"]
+
+
+def test_fenced_code_block_is_not_shouting():
+    text = CLEAN + "\n```\nRUN THIS NOW\n```\nafter the block\n"
+    assert statuses(text)["L5"] == "PASS"
+    assert statuses(text + "SHOUT\n")["L5"] == "FAIL"
+
+
+def test_file_names_and_doc_names_are_fine():
+    assert statuses(CLEAN + "\nFollow README.md, TASK.md, RULES and GOALS. Times in PDT.\n")["L5"] == "PASS"
+
+
+def test_self_check_with_space_is_not_shouting():
+    assert set(statuses(CLEAN.replace("## SELF-CHECK", "## SELF CHECK")).values()) == {"PASS"}
+
+
+# --- format robustness (review findings) ----------------------------------------------------
+
+@pytest.mark.parametrize("shape", ["- **W{i}:** x", "- W{i}:x", "__W{i}__ x", "W{i}) x"])
+def test_more_check_line_shapes(shape):
+    lines = "".join(shape.format(i=i) + "\n" for i in range(1, 7))
+    assert set(statuses(with_checks(lines)).values()) == {"PASS"}, lint(with_checks(lines))
+
+
+def test_indented_continuation_starting_with_id_is_not_a_check():
+    lines = _checks(6).replace("check number 2.\n", "check number 2.\n  W2 also covers drafts.\n")
+    assert statuses(with_checks(lines))["L2"] == "PASS"
+
+
+@pytest.mark.parametrize("heading", ["Output:", "**Output**", "Example output:"])
+def test_checks_section_ends_at_plain_heading(heading):
+    text = with_checks(_checks(6) + f"\n{heading}\nW1 PASS example\n")
+    assert statuses(text)["L2"] == "PASS"
+
+
+@pytest.mark.parametrize("heading", ["## CHECKS (run each time)", "**CHECKS**", "CHECKS (6):"])
+def test_checks_heading_with_extras(heading):
+    assert set(statuses(CLEAN.replace("## CHECKS", heading)).values()) == {"PASS"}
+
+
+def test_prose_line_checks_above_real_heading_is_ignored():
+    text = CLEAN.replace("## CHECKS", "Checks\n\n## CHECKS")
+    assert statuses(text)["L2"] == "PASS"
+
+
+def test_prose_starting_with_checks_is_not_a_heading():
+    text = CLEAN.replace("## CHECKS", "Checks are run every day.\n## Things to verify")
+    assert statuses(text)["L2"] == "FAIL"
+
+
+@pytest.mark.parametrize("old,new", [
+    ("## SELF-CHECK\n", "## Self-check (before sending)\n"),
+    ("## SELF-CHECK\nEnd with", "SELF-CHECK: end with"),
+])
+def test_self_check_variants_pass(old, new):
+    text = CLEAN.replace(old, new)
+    assert statuses(text)["L4"] == "PASS"
+
+
+def test_empty_file_fails_without_crashing():
+    s = statuses("")
+    assert s == {"L1": "FAIL", "L2": "FAIL", "L3": "FAIL", "L4": "FAIL", "L5": "PASS"}
+
+
+def test_crlf_text_lints_the_same():
+    assert statuses(CLEAN.replace("\n", "\r\n")) == statuses(CLEAN)
 
 
 # --- CLI ------------------------------------------------------------------------------------

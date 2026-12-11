@@ -3,8 +3,8 @@
 L1  words above the CHECKS heading: at most 450 (a word is a token with a letter or digit)
 L2  5 to 9 checks under CHECKS, numbered 1..n, all sharing one letter prefix (W1, W2, ...)
 L3  a COSTLY MISTAKE line that names at least one check ID, and only IDs that exist
-L4  a SELF-CHECK section with at least one non-empty line under it
-L5  no all-caps shouting words outside check IDs, section markers, code spans and known acronyms
+L4  a SELF-CHECK section with at least one non-empty line in it
+L5  no all-caps shouting words outside check IDs, section markers, code and known acronyms
 
 The text format (headings, check-line shape) is a synthetic stand-in: change the constants below
 if the real specs differ.
@@ -18,16 +18,27 @@ MAX_WORDS_ABOVE_CHECKS = 450
 MIN_CHECKS, MAX_CHECKS = 5, 9
 ACRONYMS = frozenset({
     "AI", "API", "AM", "PM", "CSV", "HTML", "ID", "IDS", "JSON", "LLM", "MCP", "PDF", "PR",
-    "RAG", "SMS", "URL", "UTC", "PT", "PST", "ET", "UK", "US", "USD", "OK", "CLI", "SQL",
+    "RAG", "SMS", "URL", "UTC", "GMT", "PT", "PST", "PDT", "ET", "EST", "EDT", "CT", "CST", "CDT",
+    "MT", "MST", "MDT", "UK", "US", "USD", "OK", "CLI", "SQL", "FAQ",
     "PASS", "FAIL", "FAILED", "UNAVAILABLE",  # status words in self-check and report formats
+    "README", "RULES", "GOALS",  # file and Command Center doc names
 })
+CHECKS, SELF_CHECK, COSTLY = "CHECKS", "SELF-CHECK", "COSTLY MISTAKE"
 
-_HEADING = re.compile(r"^\s*#{0,6}\s*(?P<name>[A-Za-z][A-Za-z -]*?)\s*:?\s*$")
-_CHECK_LINE = re.compile(r"^\s*(?:[-*]\s+|\d+[.)]\s+)?\**(?P<prefix>[A-Z]{1,3})(?P<num>\d+)\b\**\s*[:.)\-–—]?\s")
-_COSTLY = re.compile(r"^\s*[#*\->\s]*COSTLY MISTAKE\b\**\s*:?(?P<rest>.*)$", re.I)
-_ID = re.compile(r"\b[A-Z]{1,3}\d+\b")
+# A section marker: optional '#'s and '**', the name, an optional "(note)", optional ':' then any text.
+_MARKER = re.compile(
+    r"^\s*(?P<hashes>#{0,6})\s*[*_]{0,2}\s*(?P<name>CHECKS|SELF[- ]CHECK|COSTLY MISTAKES?)\b"
+    r"\s*[*_]{0,2}\s*(?:\([^)]*\))?\s*(?P<colon>:?)\s*[*_]{0,2}\s*(?P<rest>.*)$",
+    re.I,
+)
+_ID_TOKEN = r"(?P<prefix>[A-Z]{1,3})(?P<num>\d+)(?![^\W_])"
+_CHECK_LINE = re.compile(r"^ ?(?:[-*]\s+|\d+[.)]\s+)?(?:\*\*|__)?" + _ID_TOKEN)
+_ID = re.compile(r"(?<![\w])([A-Za-z]{1,3})(\d+)(?![\w])")
+_PLAIN_HEADING = re.compile(r"^\s*(?:#.*|(?:\*\*|__)[^*_]+(?:\*\*|__):?|[A-Za-z][A-Za-z ]{0,40}:)\s*$")
 _CODE_SPAN = re.compile(r"`[^`]*`")
-_CAPS_WORD = re.compile(r"(?<![A-Za-z0-9_])[A-Z][A-Z'’]*[A-Z](?![a-z0-9_])")
+_TOKEN = re.compile(r"[\w'’]+(?:\.\w+)*")  # "TASK.md" stays one token
+_SHOUT = re.compile(r"[^\W\d_]{2,}(?:['’][^\W\d_]+)?")
+_MARKER_NAMES = re.compile(r"\b(?:SELF[- ]CHECK|COSTLY MISTAKES?|CHECKS)\b")
 
 
 @dataclass
@@ -38,27 +49,42 @@ class RuleResult:
 
 
 @dataclass
+class Marker:
+    name: str  # CHECKS | SELF-CHECK | COSTLY MISTAKE
+    line: int  # 0-based index
+    strong: bool  # a '#' heading or written in capitals
+    rest: str  # text after the marker on the same line
+
+
+@dataclass
 class Spec:
     lines: list[str]
-    checks_at: int | None  # index of the CHECKS heading line
-    self_check_at: int | None  # index of the SELF-CHECK heading line
+    markers: list[Marker]
+
+    def first(self, name: str) -> Marker | None:
+        found = [m for m in self.markers if m.name == name]
+        strong = [m for m in found if m.strong]
+        return (strong or found or [None])[0]
 
 
-def _heading_name(line: str) -> str | None:
-    m = _HEADING.match(line)
-    return m.group("name").strip().upper() if m else None
+def _marker(line: str, i: int) -> Marker | None:
+    m = _MARKER.match(line)
+    if not m:
+        return None
+    raw = m.group("name")
+    name = CHECKS if raw.upper() == CHECKS else SELF_CHECK if raw.upper().startswith("SELF") else COSTLY
+    rest = m.group("rest").strip()
+    if rest and not m.group("colon"):
+        return None  # prose such as "Checks are run daily", not a marker
+    if name == CHECKS and rest:
+        return None
+    return Marker(name, i, bool(m.group("hashes")) or raw.isupper(), rest)
 
 
 def parse_spec(text: str) -> Spec:
     lines = text.splitlines()
-    checks_at = self_check_at = None
-    for i, line in enumerate(lines):
-        name = _heading_name(line)
-        if name == "CHECKS" and checks_at is None:
-            checks_at = i
-        elif name in ("SELF-CHECK", "SELF CHECK") and self_check_at is None:
-            self_check_at = i
-    return Spec(lines, checks_at, self_check_at)
+    markers = [mk for i, line in enumerate(lines) if (mk := _marker(line, i))]
+    return Spec(lines, markers)
 
 
 def word_count(text: str) -> int:
@@ -66,34 +92,36 @@ def word_count(text: str) -> int:
     return sum(1 for tok in text.split() if re.search(r"[^\W_]", tok))
 
 
-def _is_section_end(line: str) -> bool:
-    return line.lstrip().startswith("#") or _heading_name(line) in ("SELF-CHECK", "SELF CHECK") or bool(_COSTLY.match(line))
+def _section(spec: Spec, start: Marker) -> list[str]:
+    """Lines after a marker up to the next marker or heading-like line."""
+    out = []
+    marker_lines = {m.line for m in spec.markers}
+    for i in range(start.line + 1, len(spec.lines)):
+        if i in marker_lines or _PLAIN_HEADING.match(spec.lines[i]):
+            break
+        out.append(spec.lines[i])
+    return out
 
 
 def check_lines(spec: Spec) -> list[tuple[str, int]]:
-    """(prefix, number) for each check line under the CHECKS heading, up to the next section."""
-    if spec.checks_at is None:
+    """(prefix, number) for each check line under CHECKS. Indented lines are continuations."""
+    start = spec.first(CHECKS)
+    if start is None:
         return []
-    found = []
-    for line in spec.lines[spec.checks_at + 1:]:
-        if _is_section_end(line):
-            break
-        m = _CHECK_LINE.match(line)
-        if m:
-            found.append((m.group("prefix"), int(m.group("num"))))
-    return found
+    return [(m.group("prefix"), int(m.group("num"))) for m in map(_CHECK_LINE.match, _section(spec, start)) if m]
 
 
 def check_words(spec: Spec) -> RuleResult:
-    if spec.checks_at is None:
+    start = spec.first(CHECKS)
+    if start is None:
         return RuleResult("L1", "FAIL", "no CHECKS heading, so the words above it can't be counted")
-    n = word_count("\n".join(spec.lines[: spec.checks_at]))
+    n = word_count("\n".join(spec.lines[: start.line]))
     status = "PASS" if n <= MAX_WORDS_ABOVE_CHECKS else "FAIL"
     return RuleResult("L1", status, f"{n} words above CHECKS (max {MAX_WORDS_ABOVE_CHECKS})")
 
 
 def check_numbering(spec: Spec) -> RuleResult:
-    if spec.checks_at is None:
+    if spec.first(CHECKS) is None:
         return RuleResult("L2", "FAIL", "no CHECKS heading")
     checks = check_lines(spec)
     problems = []
@@ -110,48 +138,57 @@ def check_numbering(spec: Spec) -> RuleResult:
     return RuleResult("L2", "PASS", f"{len(checks)} checks {prefixes[0]}1..{prefixes[0]}{len(checks)}")
 
 
+def _costly_text(spec: Spec) -> list[str]:
+    """Text of every COSTLY MISTAKE marker: its own line, or the section under it when used as a heading."""
+    return [m.rest or "\n".join(_section(spec, m)) for m in spec.markers if m.name == COSTLY]
+
+
 def check_costly_mistake(spec: Spec) -> RuleResult:
-    lines = [m.group("rest") for m in map(_COSTLY.match, spec.lines) if m]
-    if not lines:
+    texts = _costly_text(spec)
+    if not texts:
         return RuleResult("L3", "FAIL", "no COSTLY MISTAKE line")
-    existing = {f"{p}{n}" for p, n in check_lines(spec)}
-    named = [i for rest in lines for i in _ID.findall(rest)]
-    if not named:
-        return RuleResult("L3", "FAIL", "COSTLY MISTAKE line names no check ID")
-    unknown = sorted(set(named) - existing, key=named.index)
+    checks = check_lines(spec)
+    existing = {f"{p}{n}" for p, n in checks}
+    prefixes = {p for p, _ in checks}
+    named = [f"{p.upper()}{n}" for t in texts for p, n in _ID.findall(t)]
+    # IDs with another prefix (a rule like R14) are references, not check names.
+    ours = [i for i in named if re.match(r"[A-Z]+", i).group() in prefixes] if prefixes else named
+    if not ours:
+        return RuleResult("L3", "FAIL", "COSTLY MISTAKE names no check ID")
+    unknown = list(dict.fromkeys(i for i in ours if i not in existing))
     if unknown:
         return RuleResult("L3", "FAIL", f"COSTLY MISTAKE names IDs that aren't checks: {', '.join(unknown)}")
-    return RuleResult("L3", "PASS", f"COSTLY MISTAKE names {', '.join(dict.fromkeys(named))}")
+    return RuleResult("L3", "PASS", f"COSTLY MISTAKE names {', '.join(dict.fromkeys(ours))}")
 
 
 def check_self_check(spec: Spec) -> RuleResult:
-    if spec.self_check_at is None:
+    start = spec.first(SELF_CHECK)
+    if start is None:
         return RuleResult("L4", "FAIL", "no SELF-CHECK section")
-    for line in spec.lines[spec.self_check_at + 1:]:
-        if line.lstrip().startswith("#") or _COSTLY.match(line) or _heading_name(line) == "CHECKS":
-            break
-        if line.strip():
-            return RuleResult("L4", "PASS", "SELF-CHECK section present")
+    if start.rest or any(line.strip() for line in _section(spec, start)):
+        return RuleResult("L4", "PASS", "SELF-CHECK section present")
     return RuleResult("L4", "FAIL", "SELF-CHECK section is empty")
 
 
-_MARKER_NAMES = re.compile(r"\b(?:SELF-CHECK|COSTLY MISTAKE|CHECKS)\b")
-
-
-def _strip_markers(line: str) -> str:
-    """Drop section markers and references to them so their capitals aren't counted as shouting."""
-    return _MARKER_NAMES.sub(" ", line)
+def _is_shouting(token: str, ok: frozenset[str]) -> bool:
+    token = token.strip("_")
+    if not _SHOUT.fullmatch(token) or token != token.upper():
+        return False  # IDs (W1), identifiers (FOO_BAR), mixed case and single letters
+    return re.split(r"['’]", token)[0] not in ok
 
 
 def shouting_words(spec: Spec, allow: frozenset[str] = frozenset()) -> list[tuple[int, str]]:
-    """(line number, word) for each all-caps word that isn't an ID, marker, code span or allowed acronym."""
+    """(line number, word) for each all-caps word outside IDs, markers, code and allowed acronyms."""
     ok = ACRONYMS | {a.upper() for a in allow}
-    hits = []
+    hits, fenced = [], False
     for i, line in enumerate(spec.lines, start=1):
-        text = _CODE_SPAN.sub(" ", _strip_markers(line))
-        for word in _CAPS_WORD.findall(text):
-            if word.replace("’", "'").split("'")[0] not in ok:
-                hits.append((i, word))
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        if fenced:
+            continue
+        text = _MARKER_NAMES.sub(" ", _CODE_SPAN.sub(" ", line))
+        hits += [(i, t.strip("_")) for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
     return hits
 
 
