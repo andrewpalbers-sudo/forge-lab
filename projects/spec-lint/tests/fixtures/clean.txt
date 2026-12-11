@@ -1,0 +1,19 @@
+# Worker spec: Inbox Sweep (synthetic example)
+
+Job: once a day, read the shared test inbox at sweep@example.com and list messages that need a reply.
+Output: one plain-text summary with a line per message, oldest first, sent before 07:30 PT.
+Scope: read only. Never send, archive or delete mail. Skip newsletters and automated receipts.
+If the inbox can't be reached, say so in the first line and stop.
+
+COSTLY MISTAKE: replying to or deleting a message (W2), or missing a message that asks a question (W3).
+
+## CHECKS
+- W1: the first line names the worker and the run date.
+- W2: no message was sent, archived or deleted.
+- W3: every message with a question mark from the last 24 hours is listed.
+- W4: each line has sender, subject and age in hours.
+- W5: newsletters and receipts are left out.
+- W6: the summary is under 200 words.
+
+## SELF-CHECK
+End with "Self-check: n/6" naming any failed check by ID, for example "W4 FAIL".

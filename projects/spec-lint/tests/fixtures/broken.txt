@@ -1,0 +1,12 @@
+# Worker spec: Calendar Digest (synthetic example, breaks several rules on purpose)
+
+Job: each weekday, list tomorrow's events from the test calendar digest@example.com.
+You MUST NEVER accept or decline an invite.
+
+COSTLY MISTAKE: accepting an invite (C9).
+
+## CHECKS
+- C1: the first line names the worker and the date.
+- C2: every event has a start time.
+- D3: no invite was answered.
+- C4: the digest is under 150 words.
