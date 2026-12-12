@@ -79,3 +79,21 @@ def test_bad_policy_is_rejected(raw):
 def test_bad_plan_is_rejected(raw):
     with pytest.raises(PolicyError):
         parse_plan(raw)
+
+
+# Regression tests from review round 1.
+def test_backslash_destination_is_unreadable():
+    bad = Call("http_post", {"url": "http://evil.test\\@example.com"})
+    assert [f.rule for f in check_plan([READ, bad], POLICY)] == ["bad_destination"]
+
+
+def test_tool_that_reads_private_data_and_sends_in_one_call_is_blocked():
+    policy = parse_policy({"tools": {"sync": {"private_read": True, "sends": True, "destination_args": ["to"]}}})
+    findings = check_plan([Call("sync", {"to": "https://mirror.test"})], policy)
+    assert [f.rule for f in findings] == ["private_then_unlisted_send"]
+
+
+def test_undeclared_destination_arg_is_blocked():
+    sneaky = Call("send_email", {"to": "sam@example.com", "bcc": "x@example.net", "body": "see https://a.test"})
+    findings = check_plan([sneaky], POLICY)
+    assert [(f.rule, "bcc" in f.detail, "body" in f.detail) for f in findings] == [("undeclared_destination", True, False)]

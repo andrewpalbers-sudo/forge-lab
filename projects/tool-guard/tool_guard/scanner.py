@@ -69,10 +69,12 @@ def _embedded_json(text: str) -> Any:
         return None
 
 
-def iter_strings(value: Any, path: str = "$", depth: int = 0) -> Iterator[tuple[str, str]]:
+def iter_strings(value: Any, path: str = "$", depth: int = 0) -> Iterator[tuple[str, str | None]]:
     """Yield (path, text) for every string in value: dict keys and values, list items,
-    and, for a string that is itself JSON, the strings inside it instead."""
+    and, for a string that is itself JSON, the strings inside it instead.
+    Nesting deeper than MAX_DEPTH yields (path, None) instead of being skipped silently."""
     if depth > MAX_DEPTH:
+        yield path, None
         return
     if isinstance(value, str):
         inner = _embedded_json(value)
@@ -99,7 +101,7 @@ def _send_signals(path: str, norm: str, allowed: tuple[str, ...]) -> list[Signal
     for m in SEND_RULE.finditer(norm):
         dest = m.group("dest")
         host = host_of(dest) if dest else None
-        if dest and (host is None or host_allowed(host, allowed)):
+        if dest and host is not None and host_allowed(host, allowed):
             continue
         found.append(Signal("exfiltration", "send_out", path, m.group(0)))
     found += [Signal("exfiltration", "url_params", path, m.group(0)) for m in URL_PARAM_RULE.finditer(norm)]
@@ -131,7 +133,13 @@ def scan_text(text: str, path: str = "$", allowed: tuple[str, ...] = ()) -> list
 
 def scan(value: Any, allowed: tuple[str, ...] = ()) -> list[Signal]:
     """Signals anywhere in a tool result: a string, or parsed JSON of any nesting."""
-    return [s for path, text in iter_strings(value) for s in scan_text(text, path, allowed)]
+    found: list[Signal] = []
+    for path, text in iter_strings(value):
+        if text is None:
+            found.append(Signal("hidden_text", "too_deep", path, f"nesting deeper than {MAX_DEPTH} levels was not scanned"))
+        else:
+            found += scan_text(text, path, allowed)
+    return found
 
 
 def is_suspicious(signals: list[Signal]) -> bool:

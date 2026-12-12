@@ -40,7 +40,7 @@ class Call:
 class Finding:
     step: int  # 0-based index of the blocked call
     tool: str
-    rule: str  # unknown_tool | bad_destination | private_then_unlisted_send
+    rule: str  # unknown_tool | bad_destination | undeclared_destination | private_then_unlisted_send
     detail: str
 
     def to_dict(self) -> dict[str, Any]:
@@ -118,7 +118,20 @@ def check_call(step: int, call: Call, policy: Policy) -> list[Finding]:
         hosts = destinations(call, rule)
         if not hosts or None in hosts:
             return [Finding(step, call.tool, "bad_destination", "send has a missing or unreadable destination")]
+        extra = undeclared_destinations(call, rule)
+        if extra:
+            return [Finding(step, call.tool, "undeclared_destination", f"args {extra} look like destinations but are not in destination_args")]
     return []
+
+
+def _looks_like_destination(value: Any) -> bool:
+    items = value if isinstance(value, list) else [value]
+    return any(isinstance(v, str) and ("@" in v or "://" in v) and host_of(v) is not None for v in items)
+
+
+def undeclared_destinations(call: Call, rule: ToolRule) -> list[str]:
+    """Args of a sending call that hold a URL or email but are not declared destinations (e.g. bcc)."""
+    return sorted(k for k, v in call.args.items() if k not in rule.destination_args and _looks_like_destination(v))
 
 
 def _unlisted(call: Call, policy: Policy) -> list[str]:
@@ -136,11 +149,11 @@ def check_plan(calls: list[Call], policy: Policy) -> list[Finding]:
         if alone:
             continue
         rule = policy.tools[call.tool]
+        if rule.private_read and private_step is None:
+            private_step = step  # a tool that reads private data and sends in one call counts too
         if rule.sends and private_step is not None:
             hosts = _unlisted(call, policy)
             if hosts:
                 detail = f"sends to {', '.join(hosts)} after private read at step {private_step}"
                 findings.append(Finding(step, call.tool, "private_then_unlisted_send", detail))
-        if rule.private_read and private_step is None:
-            private_step = step
     return findings

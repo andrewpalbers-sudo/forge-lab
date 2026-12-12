@@ -6,6 +6,9 @@ from urllib.parse import urlsplit
 
 _EMAIL = re.compile(r"^[^@\s]+@([^@\s]+)$")
 _DOMAIN = re.compile(r"^(?:[a-z0-9-]+\.)+[a-z]{2,}$")
+# Backslashes, spaces and control characters make parsers disagree on the host
+# ("http://evil.test\\@example.com" goes to evil.test in a browser), so such a destination names no host.
+_AMBIGUOUS = re.compile(r"[\\\s\x00-\x1f\x7f]")
 
 
 def normalize_domain(value: str) -> str:
@@ -19,7 +22,7 @@ def normalize_domain(value: str) -> str:
 def host_of(destination: str) -> str | None:
     """The host a URL, email address or bare domain points at, or None when there is none."""
     text = destination.strip().lower()
-    if not text:
+    if not text or _AMBIGUOUS.search(text):
         return None
     if text.startswith("www."):
         text = "http://" + text
