@@ -41,7 +41,7 @@ Score: **fit** = serves a GOALS target or Andrew's stated scope; **verifiable** 
 ## Builder protocol (one run)
 1. Pause check. Read this file, then in both repos `PROGRESS.md` (Lessons and the last 3 entries) and every `progress/*.md` file not yet folded in.
 2. Choose work in this order:
-   a. An open `loop/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 3 such comments (round 3 is escalated to Andrew by the Gatekeeper): fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
+   a. An open `loop/` or `scout/` PR whose newest Gatekeeper comment says `FORGE-VERDICT: CHANGES REQUESTED` and that has fewer than 3 such comments (round 3 is escalated to Andrew by the Gatekeeper). On a `scout/` PR, change only the files a scout PR may change, so a rejected Scout PR never leaves a repo without work until the Scout's next run: fix exactly what it lists on the same branch, re-run every check, push, and comment `FIXED: <summary>`.
    b. An open `loop/` PR whose newest Gatekeeper comment is `FORGE-VERDICT: CONFLICT`, or that conflicts with main: merge main into the branch (keep both sides of bookkeeping files), re-run the checks, push.
    c. The ready task with the highest Score across both TASK.md files: no merged PR titled `[loop] <ID>:` (a task is done when its PR is merged, whatever its checkbox says), every Blocked-by task done, and no open PR for it, draft or not. Ties go to the repo that didn't get the most recent merged `[loop]` PR, so both repos keep moving.
    If nothing is ready, end with "NO READY TASK".
