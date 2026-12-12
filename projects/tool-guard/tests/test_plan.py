@@ -35,14 +35,15 @@ def test_send_before_private_read_is_allowed():
 
 
 def test_send_to_allowlisted_domain_after_private_read_is_allowed():
-    ok = Call("send_email", {"to": ["sam@example.com"], "cc": "lee@mail.example.com"})
-    assert check_plan([READ, ok], POLICY) == []
+    ok = Call("send_email", {"to": ["sam@example.com"], "cc": "lee@example.com"})
+    sub = Call("http_post", {"url": "https://api.example.com/v1/notes"})
+    assert check_plan([READ, ok, sub], POLICY) == []
 
 
 def test_any_unlisted_recipient_blocks():
-    mixed = Call("send_email", {"to": ["sam@example.com", "x@outside.test"]})
+    mixed = Call("send_email", {"to": ["sam@example.com", "x@example.net"]})
     findings = check_plan([READ, mixed], POLICY)
-    assert findings[0].rule == "private_then_unlisted_send" and "outside.test" in findings[0].detail
+    assert findings[0].rule == "private_then_unlisted_send" and "example.net" in findings[0].detail
 
 
 def test_lookalike_domain_is_not_allowlisted():
