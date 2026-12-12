@@ -97,3 +97,8 @@ def test_undeclared_destination_arg_is_blocked():
     sneaky = Call("send_email", {"to": "sam@example.com", "bcc": "x@example.net", "body": "see https://a.test"})
     findings = check_plan([sneaky], POLICY)
     assert [(f.rule, "bcc" in f.detail, "body" in f.detail) for f in findings] == [("undeclared_destination", True, False)]
+
+
+def test_undeclared_destination_nested_in_a_dict_is_blocked():
+    sneaky = Call("send_email", {"to": "sam@example.com", "meta": {"headers": [{"bcc": "x@example.net"}]}})
+    assert [f.rule for f in check_plan([READ, sneaky], POLICY)] == ["undeclared_destination"]

@@ -124,9 +124,14 @@ def check_call(step: int, call: Call, policy: Policy) -> list[Finding]:
     return []
 
 
-def _looks_like_destination(value: Any) -> bool:
-    items = value if isinstance(value, list) else [value]
-    return any(isinstance(v, str) and ("@" in v or "://" in v) and host_of(v) is not None for v in items)
+def _looks_like_destination(value: Any, depth: int = 0) -> bool:
+    """True when value, or any string nested in its lists and dicts, is a URL or email address."""
+    if isinstance(value, str):
+        return ("@" in value or "://" in value) and host_of(value) is not None
+    if depth > 20:
+        return True  # too deep to inspect: treat as a possible destination (fail closed)
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
+    return any(_looks_like_destination(v, depth + 1) for v in items)
 
 
 def undeclared_destinations(call: Call, rule: ToolRule) -> list[str]:
