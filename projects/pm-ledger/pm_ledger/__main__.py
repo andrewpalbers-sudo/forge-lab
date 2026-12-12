@@ -1,7 +1,7 @@
 """python -m pm_ledger reconcile <bank.csv> --rent-roll <roll.csv> --owners <owners.csv> --month YYYY-MM [--json]
 
 Exit code 0 when every charge is paid and every deposit matched, 1 when something needs follow-up
-(unpaid or partial charges, unmatched deposits, credits), 2 for bad input.
+(a balance or credit on any charge, an unmatched deposit, or an out-of-month deposit naming a unit charged this month), 2 for bad input.
 """
 from __future__ import annotations
 
@@ -39,21 +39,28 @@ def build_report(result: Result, owners: dict, month: str) -> dict[str, Any]:
         "applied": s.applied,
         "balance": max(s.balance, Decimal("0.00")),
         "credit": s.credit,
+        "split": s.split,
     } for s in result.charges]
     matches += [{"type": "unmatched_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount, "memo": d.memo}
                 for d in result.unmatched]
+    matches += [{"type": "outside_month_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount,
+                 "memo": d.memo, "names_unit_this_month": names} for d, names in result.outside_month]
     return {"month": month, "matches": matches, "owners": owner_totals(result, owners)}
 
 
 def _needs_follow_up(report: dict[str, Any]) -> bool:
-    return any(m["type"] in FOLLOW_UP or m["type"] == "unmatched_deposit" or m.get("balance", 0) > 0 for m in report["matches"])
+    return any(
+        m["type"] in FOLLOW_UP or m["type"] == "unmatched_deposit" or m.get("names_unit_this_month", False)
+        or m.get("balance", 0) > 0 or m.get("credit", 0) > 0
+        for m in report["matches"]
+    )
 
 
 def _render_text(report: dict[str, Any]) -> str:
     lines = [f"Reconciliation {report['month']}"]
     for m in report["matches"]:
-        if m["type"] == "unmatched_deposit":
-            lines.append(f"  unmatched_deposit {m['deposit_id']} {m['amount']:.2f} {m['memo']!r}")
+        if m["type"] in ("unmatched_deposit", "outside_month_deposit"):
+            lines.append(f"  {m['type']} {m['deposit_id']} {m['date']} {m['amount']:.2f} {m['memo']!r}")
         else:
             lines.append(f"  {m['type']:<10} {m['charge_id']} unit {m['unit']}: charged {m['charged']:.2f}, applied {m['applied']:.2f}, "
                          f"balance {m['balance']:.2f}, credit {m['credit']:.2f} {m['deposit_ids']}")

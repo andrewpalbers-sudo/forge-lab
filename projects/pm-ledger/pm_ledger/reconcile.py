@@ -8,7 +8,9 @@ A deposit points at units by naming them in its memo (a whole token, case ignore
   with any excess credited to the last one.
 Each charge is then typed: unpaid (no money), exact (one deposit, paid in full), partial (one
 deposit, balance left), multiple (two or more deposits), split (got part of a split deposit),
-overpaid (paid in full with credit left over)."""
+overpaid (paid in full with credit left over). A split charge also reports its own balance and
+credit. Deposits dated outside the month are listed, not applied; one that names a unit charged
+this month (an early or late payment) needs follow-up."""
 from __future__ import annotations
 
 import re
@@ -45,6 +47,7 @@ class Result:
     charges: list[ChargeState]
     allocations: list[Allocation]
     unmatched: list[Deposit]
+    outside_month: list[tuple[Deposit, bool]]  # (deposit, names a unit charged this month)
 
 
 def in_month(day, month: tuple[int, int]) -> bool:
@@ -97,6 +100,8 @@ def reconcile(deposits: list[Deposit], charges: list[Charge], month: tuple[int, 
     patterns = {key: _unit_pattern(state.charge.unit) for key, state in by_unit.items()}
     allocations: list[Allocation] = []
     unmatched: list[Deposit] = []
+    outside = [(d, any(rx.search(d.memo) for rx in patterns.values()))
+               for d in sorted(deposits, key=lambda d: (d.day, d.deposit_id)) if not in_month(d.day, month)]
     for dep in sorted((d for d in deposits if in_month(d.day, month)), key=lambda d: (d.day, d.deposit_id)):
         targets = [by_unit[k] for k, rx in patterns.items() if rx.search(dep.memo)]
         targets.sort(key=lambda s: s.charge.charge_id)
@@ -104,7 +109,7 @@ def reconcile(deposits: list[Deposit], charges: list[Charge], month: tuple[int, 
             unmatched.append(dep)
             continue
         allocations += _allocate(dep, targets)
-    return Result(sorted(by_unit.values(), key=lambda s: s.charge.charge_id), allocations, unmatched)
+    return Result(sorted(by_unit.values(), key=lambda s: s.charge.charge_id), allocations, unmatched, outside)
 
 
 def charge_type(state: ChargeState) -> str:

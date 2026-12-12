@@ -10,7 +10,7 @@ python -m pm_ledger reconcile tests/fixtures/bank.csv --rent-roll tests/fixtures
 python -m pytest -q          # or, from the repo root: pytest projects/pm-ledger -q
 ```
 
-Exit codes: 0 when everything reconciles, 1 when something needs follow-up (an unpaid, partial or overpaid charge, or an unmatched deposit), 2 for bad input.
+Exit codes: 0 when everything reconciles, 1 when something needs follow-up (a balance or credit on any charge, an unmatched deposit, or a deposit dated outside the month that names a unit charged this month), 2 for bad input.
 
 ## Input (CSV with a header; extra columns are ignored)
 
@@ -20,7 +20,7 @@ Exit codes: 0 when everything reconciles, 1 when something needs follow-up (an u
 | rent roll | `charge_id, unit, owner_id, due_date, amount` |
 | owners | `owner_id, name, fee_rate` (a fraction, `0.08` = 8%) |
 
-Dates are `YYYY-MM-DD`. Amounts are positive with at most two decimals and no `$` or thousands separator. The following exit 2 with the file and line number: an empty or repeated id, an unknown owner, a bad amount, date or rate, a missing column or field, or a unit with two charges in the month. Nothing is guessed. Only rows dated in `--month` are used.
+Dates are `YYYY-MM-DD`. Amounts are positive with at most two decimals and no `$` or thousands separator. The following exit 2 with the file and line number: an empty or repeated id, an unknown owner, a bad amount, date or rate, a missing column or field, or a unit with two charges in the month. Nothing is guessed. Only charges due and deposits dated in `--month` are applied.
 
 ## Matching
 
@@ -35,6 +35,9 @@ A deposit points at units by naming them in its memo, as a whole token with case
 | `overpaid` | paid in full, with tenant credit left over |
 | `unpaid` | no money |
 | `unmatched_deposit` | the memo names no unit with a charge this month |
+| `outside_month_deposit` | dated outside `--month`: listed, not applied; `names_unit_this_month` marks a likely early or late payment |
+
+Every charge row also carries `balance`, `credit` and a `split` flag, so a split charge that was under- or overpaid still shows it.
 
 ## Owner statement
 

@@ -45,11 +45,49 @@ def test_partial_and_split_balances(run):
     assert states["C08"].credit == Decimal("50.00")
 
 
-def test_rows_outside_the_month_are_ignored(run):
+def test_rows_outside_the_month_are_listed_not_applied(run):
     result, _, _ = run
     assert "C00" not in {s.charge.charge_id for s in result.charges}
     used = {a.deposit_id for a in result.allocations} | {d.deposit_id for d in result.unmatched}
     assert {"D00", "D10"}.isdisjoint(used)
+    assert [(d.deposit_id, names) for d, names in result.outside_month] == [("D00", True), ("D10", True)]
+
+
+def test_owner_collected_from_bank_csv_independently(run):
+    """Recompute each owner's take straight from the bank file: a deposit naming units of one
+    owner goes wholly to that owner; D09 (5A of O2, 5B of O3) is split by hand: 1100 + 900."""
+    result, owners, _ = run
+    roll = [line.split(",") for line in (FIX / "rent-roll.csv").read_text().splitlines()[1:]]
+    unit_owner = {r[1]: r[3] for r in roll if r[4].startswith("2026-11")}
+    expected = {o: Decimal("0") for o in owners}
+    for line in (FIX / "bank.csv").read_text().splitlines()[1:]:
+        dep_id, day, amount, memo = line.split(",", 3)
+        tokens = set(memo.upper().replace("/", " ").split())
+        named = {unit_owner[u] for u in unit_owner if u in tokens}
+        if day.startswith("2026-11") and len(named) == 1:
+            expected[named.pop()] += Decimal(amount)
+    expected["O2"] += Decimal("1100.00")
+    expected["O3"] += Decimal("900.00")
+    assert {o["owner_id"]: o["collected"] for o in owner_totals(result, owners)} == expected
+
+
+def test_credit_on_a_split_charge_is_reported_and_needs_follow_up(tmp_path, capsys):
+    (tmp_path / "o.csv").write_text("owner_id,name,fee_rate\nO1,Owner One,0.1\n")
+    (tmp_path / "r.csv").write_text("charge_id,unit,owner_id,due_date,amount\nC1,1A,O1,2026-11-01,100\nC2,1B,O1,2026-11-01,100\n")
+    (tmp_path / "b.csv").write_text("deposit_id,date,amount,memo\nD1,2026-11-03,300.00,RENT 1A 1B\n")
+    args = [str(tmp_path / "b.csv"), "--rent-roll", str(tmp_path / "r.csv"), "--owners", str(tmp_path / "o.csv"), "--month", "2026-11"]
+    assert main(["reconcile", *args, "--json"]) == 1
+    m = {x["charge_id"]: x for x in json.loads(capsys.readouterr().out)["matches"]}
+    assert (m["C2"]["type"], m["C2"]["split"], m["C2"]["credit"], m["C1"]["credit"]) == ("split", True, "100.00", "0.00")
+
+
+def test_out_of_month_payment_for_this_months_unit_needs_follow_up(tmp_path, capsys):
+    (tmp_path / "o.csv").write_text("owner_id,name,fee_rate\nO1,Owner One,0.1\n")
+    (tmp_path / "r.csv").write_text("charge_id,unit,owner_id,due_date,amount\nC1,9A,O1,2026-11-01,1000\n")
+    (tmp_path / "b.csv").write_text("deposit_id,date,amount,memo\nD0,2026-10-31,1000.00,RENT 9A EARLY\n")
+    args = [str(tmp_path / "b.csv"), "--rent-roll", str(tmp_path / "r.csv"), "--owners", str(tmp_path / "o.csv"), "--month", "2026-11"]
+    assert main(["reconcile", *args]) == 1
+    assert "outside_month_deposit D0 2026-10-31" in capsys.readouterr().out
 
 
 def test_owner_collected_equals_deposits_matched_to_their_units(run):
