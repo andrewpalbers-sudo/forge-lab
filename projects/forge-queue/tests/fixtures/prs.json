@@ -1,0 +1,8 @@
+[
+  {"number": 1, "title": "[loop] F1: Widget parser", "state": "closed", "draft": false, "merged_at": "2026-12-11T09:30:00Z", "head": {"ref": "loop/F1-widget-parser"}, "base": {"ref": "main", "repo": {"name": "forge-lab"}}},
+  {"number": 2, "title": "[loop] F4: Widget store", "state": "open", "draft": false, "merged_at": null, "head": {"ref": "loop/F4-widget-store"}, "base": {"ref": "main", "repo": {"name": "forge-lab"}}},
+  {"number": 9, "title": "[loop] F5: Checked but never merged", "state": "closed", "draft": false, "merged_at": null, "head": {"ref": "loop/F5-checked"}, "base": {"ref": "main", "repo": {"name": "forge-lab"}}},
+  {"number": 10, "title": "[loop] BLOCKED F8", "state": "open", "draft": true, "merged_at": null, "head": {"ref": "loop/F8-stuck"}, "base": {"ref": "main", "repo": {"name": "forge-lab"}}},
+  {"number": 11, "title": "[scout] 2026-12-11: 3 tasks", "state": "open", "draft": false, "merged_at": null, "head": {"ref": "scout/2026-12-11"}, "base": {"ref": "main", "repo": {"name": "forge-lab"}}},
+  {"number": 1, "title": "[loop] T1: Old task", "state": "closed", "draft": false, "merged_at": "2026-12-10T08:00:00Z", "head": {"ref": "loop/T1-old"}, "base": {"ref": "main", "repo": {"name": "doc-assistant"}}}
+]
