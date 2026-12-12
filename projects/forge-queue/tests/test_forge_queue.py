@@ -252,3 +252,39 @@ def test_module_entry_point_runs() -> None:
     )
     assert proc.returncode == 0
     assert proc.stdout.splitlines()[1] == "  1. T3 [12] Top task (doc-assistant)"
+
+
+# --- review follow-ups --------------------------------------------------------------------------
+
+def test_slurped_pages_are_read(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pages = json.loads(Path(PRS).read_text())
+    f = tmp_path / "slurp.json"
+    f.write_text(json.dumps([pages[:3], pages[3:]]))  # `gh api --paginate --slurp` shape
+    assert main(["ready", "--tasks", FORGE_TASKS, "--tasks", DOC_TASKS, "--prs", str(f), "--json"]) == 0
+    assert [t["id"] for t in json.loads(capsys.readouterr().out)["ready"]] == ["T3", "T2", "F2", "F5", "T10"]
+
+
+def test_full_page_warns(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    pr = {"number": 1, "title": "[scout] x", "state": "closed", "merged_at": None}
+    f = tmp_path / "page.json"
+    f.write_text(json.dumps([pr] * 100))
+    main(["ready", "--tasks", FORGE_TASKS, "--prs", str(f)])
+    assert "exactly 100 PRs" in capsys.readouterr().err
+
+
+def test_last_merged_repo_unknown_warns() -> None:
+    q = build_queue(load_tasks(f"renamed={FORGE_TASKS}"), parse_prs(Path(PRS).read_text(), PRS))
+    assert any("matches no --tasks repo" in w for w in q.warnings)
+
+
+@pytest.mark.parametrize("line", ["* [ ] **X2 Star bullet.** text", "  - [ ] **X3 Nested.** text"])
+def test_misplaced_task_line_is_an_error(line: str) -> None:
+    tasks = parse_tasks(line + "\n  Done check: `true`\n", "r", "f")
+    lint_task(tasks[0])
+    assert "task line must start at column 0 with '- [ ] ' or '- [x] '" in tasks[0].errors
+
+
+def test_self_blocking_is_an_error() -> None:
+    task = parse_tasks("- [ ] **X1 A.** a\n  Done check: `true`\n  Score: 3+3+3+3 = 12\n  Blocked by: X1\n", "r", "f")[0]
+    lint_task(task)
+    assert task.errors == ["X1 lists itself in Blocked by"]

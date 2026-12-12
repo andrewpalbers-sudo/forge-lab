@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from .prs import PR, PRListError, parse_prs
+from .prs import PR, PRListError, page_warnings, parse_prs
 from .queue import Queue, build_queue, to_dict
 from .tasks import Task, load_tasks
 
@@ -33,9 +33,13 @@ def _parser() -> argparse.ArgumentParser:
 def _load(p: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[list[Task], list[PR]]:
     try:
         tasks = [t for spec in args.tasks for t in load_tasks(spec)]
-        prs = [pr for path in (args.prs or []) for pr in parse_prs(Path(path).read_text(encoding="utf-8"), path)]
+        texts = [(path, Path(path).read_text(encoding="utf-8")) for path in (args.prs or [])]
+        prs = [pr for path, text in texts for pr in parse_prs(text, path)]
     except (OSError, UnicodeDecodeError, PRListError) as e:
         p.error(str(e))  # exits 2
+    for path, text in texts:
+        for warning in page_warnings(text, path):
+            print(f"Warning: {warning}", file=sys.stderr)
     return tasks, prs
 
 

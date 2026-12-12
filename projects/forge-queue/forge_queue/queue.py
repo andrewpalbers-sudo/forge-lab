@@ -51,6 +51,9 @@ def build_queue(tasks: list[Task], prs: list[PR]) -> Queue:
     repo_of = {t.id: t.repo for t in tasks if t.id}
     q.last_merged_repo = _last_merged_repo(prs, repo_of)
     order = {repo: i for i, repo in enumerate(dict.fromkeys(t.repo for t in tasks))}
+    if q.last_merged_repo is not None and q.last_merged_repo not in order:
+        q.warnings.append(f"the last merged [loop] PR went to '{q.last_merged_repo}', which matches no --tasks repo "
+                          f"({', '.join(order)}); ties fall back to file order. Use --tasks NAME=PATH")
     for task in tasks:
         if task.id in merged and counts[task.id] == 1:
             q.done.append(task)

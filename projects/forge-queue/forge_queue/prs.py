@@ -14,6 +14,7 @@ from typing import Any
 MERGED_TITLE = re.compile(r"^\[loop\] (?P<id>[A-Z]+\d+):")  # a task is done only by a merged PR titled like this
 OPEN_TITLE = re.compile(r"^\[loop\] (?:BLOCKED )?(?P<id>[A-Z]+\d+)(?![\w])")  # includes draft BLOCKED PRs
 LOOP_BRANCH = re.compile(r"^loop/(?P<id>[A-Z]+\d+)(?:-|$)")
+PAGE_SIZE = 100  # GitHub's largest per_page
 TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")  # GitHub's UTC form, so strings sort by time
 
 
@@ -31,7 +32,7 @@ class PR:
     repo: str | None
 
 
-def _nested(obj: dict[str, Any], *keys: str) -> Any:
+def _nested(obj: Any, *keys: str) -> Any:
     for key in keys:
         if not isinstance(obj, dict):
             return None
@@ -64,7 +65,18 @@ def parse_prs(text: str, source: str) -> list[PR]:
         raise PRListError(f"{source}: not JSON ({e})") from e
     if not isinstance(data, list):
         raise PRListError(f"{source}: expected a JSON array of pull requests")
+    if data and all(isinstance(page, list) for page in data):  # `gh api --paginate --slurp`: a list of pages
+        return [_to_pr(item, f"{source}[{p}][{i}]") for p, page in enumerate(data) for i, item in enumerate(page)]
     return [_to_pr(item, f"{source}[{i}]") for i, item in enumerate(data)]
+
+
+def page_warnings(text: str, source: str) -> list[str]:
+    """A plain list of exactly PAGE_SIZE PRs is probably one page of several: older merged PRs would be missing."""
+    data = json.loads(text)
+    if isinstance(data, list) and len(data) == PAGE_SIZE and not all(isinstance(x, list) for x in data):
+        return [f"{source} holds exactly {PAGE_SIZE} PRs, probably one page of more; save with "
+                "`gh api --paginate --slurp` so older merged PRs aren't missed"]
+    return []
 
 
 def merged_task_ids(prs: list[PR]) -> set[str]:

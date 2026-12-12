@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 TASK_LINE = re.compile(r"^- \[(?P<box>[ xX])\]\s*(?:\(PR #\d+\)\s*)?(?P<rest>.*)$")
+LOOSE_TASK_LINE = re.compile(r"^\s*[-*+]\s*\[[ xX]\]")  # anything that looks like a task line
 TASK_HEAD = re.compile(r"^\*\*(?P<id>[A-Z]+\d+)\s+(?P<name>[^*]+?)\.?\*\*")
 SCORE = re.compile(r"^(?P<parts>\d+(?:\s*\+\s*\d+)*)\s*=\s*(?P<total>\d+)\s*(?:\(.*\))?$")
 ID_TOKEN = re.compile(r"^[A-Z]+\d+$")
@@ -62,6 +63,10 @@ def parse_tasks(text: str, repo: str, file: str) -> list[Task]:
             task_id, name = _parse_head(m["rest"])
             current = Task(task_id, name, repo, file, number, m["box"] != " ")
             tasks.append(current)
+        elif LOOSE_TASK_LINE.match(raw):
+            current = Task(None, raw.strip()[:60], repo, file, number, False)
+            current.errors.append("task line must start at column 0 with '- [ ] ' or '- [x] '")
+            tasks.append(current)
         elif current is not None and raw[:1] in (" ", "\t"):
             _add_field(current, raw.strip())
         elif raw.strip():
@@ -106,12 +111,15 @@ def _lint_blocked_by(task: Task) -> None:
     if bad:
         task.errors.append(f"Blocked by '{raw}' is not 'none' or comma-separated IDs")
         return
+    if task.id in ids:
+        task.errors.append(f"{task.id} lists itself in Blocked by")
+        return
     task.blocked_by = ids
 
 
 def lint_task(task: Task) -> None:
     """Fill task.errors, task.score and task.blocked_by from the raw fields."""
-    if task.id is None:
+    if task.id is None and not task.errors:
         task.errors.append("task line has no '**<ID> <name>.**' head")
     if not task.fields.get("Done check"):
         task.errors.append("no Done check")

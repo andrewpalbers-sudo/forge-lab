@@ -14,8 +14,8 @@ python -m pytest -q          # or, from the repo root: pytest projects/forge-que
 For the live queue, save each repo's PR list first (the tool itself never touches the network):
 
 ```
-gh api "repos/<owner>/forge-lab/pulls?state=all&per_page=100" > prs-forge-lab.json
-gh api "repos/<owner>/doc-assistant/pulls?state=all&per_page=100" > prs-doc-assistant.json
+gh api --paginate --slurp "repos/<owner>/forge-lab/pulls?state=all&per_page=100" > prs-forge-lab.json
+gh api --paginate --slurp "repos/<owner>/doc-assistant/pulls?state=all&per_page=100" > prs-doc-assistant.json
 python -m forge_queue ready --tasks ../forge-lab/TASK.md --tasks ../doc-assistant/TASK.md \
     --prs prs-forge-lab.json --prs prs-doc-assistant.json
 ```
