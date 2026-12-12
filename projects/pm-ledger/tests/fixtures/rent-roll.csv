@@ -1,0 +1,12 @@
+charge_id,unit,tenant,owner_id,due_date,amount
+C00,1A,Tenant Alpha,O1,2026-10-01,1450.00
+C01,1A,Tenant Alpha,O1,2026-11-01,1450.00
+C02,1B,Tenant Bravo,O1,2026-11-01,1500.00
+C03,2A,Tenant Charlie,O1,2026-11-01,1200.00
+C04,2B,Tenant Charlie,O1,2026-11-01,1300.00
+C05,3A,Tenant Delta,O2,2026-11-01,1600.00
+C06,3B,Tenant Echo,O2,2026-11-01,1550.00
+C07,4A,Tenant Foxtrot,O3,2026-11-01,1333.33
+C08,4B,Tenant Golf,O3,2026-11-01,1200.00
+C09,5A,Tenant Hotel,O2,2026-11-01,1100.00
+C10,5B,Tenant Hotel,O3,2026-11-01,1000.00

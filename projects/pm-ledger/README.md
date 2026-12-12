@@ -1,0 +1,43 @@
+# pm-ledger
+
+Month-end rent reconciliation for a small property manager. It matches bank deposits to rent-roll charges and produces each owner's statement: rent collected, management fee at the owner's rate, and net to owner. This is the second pure-code piece of the property-management back office after `pm-triage`.
+
+```
+cd projects/pm-ledger
+pip install -r requirements.txt
+python -m pm_ledger reconcile tests/fixtures/bank.csv --rent-roll tests/fixtures/rent-roll.csv \
+    --owners tests/fixtures/owners.csv --month 2026-11 [--json]
+python -m pytest -q          # or, from the repo root: pytest projects/pm-ledger -q
+```
+
+Exit codes: 0 when everything reconciles, 1 when something needs follow-up (an unpaid, partial or overpaid charge, or an unmatched deposit), 2 for bad input.
+
+## Input (CSV with a header; extra columns are ignored)
+
+| file | columns |
+|---|---|
+| bank | `deposit_id, date, amount, memo` |
+| rent roll | `charge_id, unit, owner_id, due_date, amount` |
+| owners | `owner_id, name, fee_rate` (a fraction, `0.08` = 8%) |
+
+Dates are `YYYY-MM-DD`. Amounts are positive with at most two decimals and no `$` or thousands separator. The following exit 2 with the file and line number: an empty or repeated id, an unknown owner, a bad amount, date or rate, a missing column or field, or a unit with two charges in the month. Nothing is guessed. Only rows dated in `--month` are used.
+
+## Matching
+
+A deposit points at units by naming them in its memo, as a whole token with case ignored: `ZELLE RENT 4B` names `4B`, and `UNIT 100` does not name `10`. Deposits are applied in date order, then id order.
+
+| type | meaning |
+|---|---|
+| `exact` | one deposit paid the charge in full |
+| `partial` | one deposit, with a balance left |
+| `multiple` | two or more deposits for one charge |
+| `split` | one deposit naming several units. It fills each named charge's open balance in `charge_id` order, and any excess becomes credit on the last one. The units may belong to different owners. |
+| `overpaid` | paid in full, with tenant credit left over |
+| `unpaid` | no money |
+| `unmatched_deposit` | the memo names no unit with a charge this month |
+
+## Owner statement
+
+`collected` is every deposit dollar matched to the owner's units this month, including tenant credit. `management_fee = collected x fee_rate`, rounded half-up to the cent. `net_to_owner = collected - fee`. `outstanding` is the unpaid balance on the owner's charges. A test checks that each owner's collected total equals the deposit money matched to that owner's units, and that every matched deposit is counted exactly once across owners.
+
+Limits: one charge per unit per month (no separate late fees or utilities yet), and units are found from memo text only. Tenant names, amounts and payment references are not used for matching, so a deposit whose memo names no unit is left for a person to match.
