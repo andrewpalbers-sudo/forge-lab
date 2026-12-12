@@ -177,3 +177,52 @@ def test_build_pr_may_not_edit_shared_bookkeeping(repo: Path, path: str) -> None
 def test_scout_may_update_showcase(repo: Path) -> None:
     commit(repo, "SHOWCASE.md", "# Shipped\n- thing\n")
     assert fc.run(repo, "main", "HEAD", "scout").ok
+
+
+GOOD_TASK = (
+    "- [ ] **F1 Thing.** Build it.\n"
+    "  Done check: `pytest -q`\n"
+    "  Score: 3+3+3+2 = 11\n"
+    "  Blocked by: none\n"
+)
+
+
+def test_scout_task_lint_accepts_well_formed_tasks(repo: Path) -> None:
+    done = "- [x] (PR #1) **F0 Old.** No score needed once done.\n  Done check: x\n"
+    commit(repo, "TASK.md", "# Queue\n\n" + done + "\n" + GOOD_TASK)
+    r = fc.run(repo, "main", "HEAD", "scout")
+    assert r.ok, r.reasons
+
+
+@pytest.mark.parametrize(
+    "task, reason",
+    [
+        (GOOD_TASK.replace("  Score: 3+3+3+2 = 11\n", ""), "F1 has no Score line"),
+        (GOOD_TASK.replace("= 11", "= 12"), "add up to 11, not 12"),
+        (GOOD_TASK.replace("3+3+3+2 = 11", "1+2+2+2 = 7"), "scores 7"),
+        (GOOD_TASK.replace("3+3+3+2 = 11", "4+3+3+2 = 12"), "each part 1-3"),
+        (GOOD_TASK.replace("  Done check: `pytest -q`\n", ""), "F1 has no Done check"),
+        (GOOD_TASK.replace("  Blocked by: none\n", ""), "F1 has no Blocked by"),
+        (GOOD_TASK + GOOD_TASK, "duplicate open task ID F1"),
+    ],
+)
+def test_scout_task_lint_rejects_malformed_tasks(repo: Path, task: str, reason: str) -> None:
+    commit(repo, "TASK.md", task)
+    r = fc.run(repo, "main", "HEAD", "scout")
+    assert not r.ok and any(reason in x for x in r.reasons), r.reasons
+
+
+def test_scout_task_lint_reads_lines_of_the_next_task_separately(repo: Path) -> None:
+    unscored = "- [ ] **F2 Other.** No score.\n  Done check: x\n  Blocked by: none\n"
+    commit(repo, "TASK.md", unscored + GOOD_TASK)
+    r = fc.run(repo, "main", "HEAD", "scout")
+    assert not r.ok and any("F2 has no Score line" in x for x in r.reasons), r.reasons
+
+
+def test_task_lint_only_gates_scout_prs(repo: Path) -> None:
+    commit(repo, "TASK.md", "- [ ] **F1 Thing.** no lines\n")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "feature")
+    git(repo, "checkout", "-q", "-b", "build")
+    commit(repo, "projects/x/app.py", "x = 1\n")
+    assert fc.run(repo, "main", "HEAD", "build").ok
