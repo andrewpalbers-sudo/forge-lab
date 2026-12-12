@@ -288,3 +288,12 @@ def test_self_blocking_is_an_error() -> None:
     task = parse_tasks("- [ ] **X1 A.** a\n  Done check: `true`\n  Score: 3+3+3+3 = 12\n  Blocked by: X1\n", "r", "f")[0]
     lint_task(task)
     assert task.errors == ["X1 lists itself in Blocked by"]
+
+
+def test_sub_checklist_inside_a_task_keeps_its_fields() -> None:
+    text = ("- [ ] **X1 A.** a\n  - [ ] step one\n  - [x] step two\n"
+            "  Done check: `true`\n  Score: 3+3+3+3 = 12\n  Blocked by: none\n")
+    tasks = parse_tasks(text, "r", "f")
+    assert len(tasks) == 1
+    lint_task(tasks[0])
+    assert tasks[0].errors == [] and tasks[0].score == 12

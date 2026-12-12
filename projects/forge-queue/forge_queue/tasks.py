@@ -63,12 +63,12 @@ def parse_tasks(text: str, repo: str, file: str) -> list[Task]:
             task_id, name = _parse_head(m["rest"])
             current = Task(task_id, name, repo, file, number, m["box"] != " ")
             tasks.append(current)
+        elif current is not None and raw[:1] in (" ", "\t"):
+            _add_field(current, raw.strip())  # indented lines, sub-checklists included, belong to the open task
         elif LOOSE_TASK_LINE.match(raw):
             current = Task(None, raw.strip()[:60], repo, file, number, False)
             current.errors.append("task line must start at column 0 with '- [ ] ' or '- [x] '")
             tasks.append(current)
-        elif current is not None and raw[:1] in (" ", "\t"):
-            _add_field(current, raw.strip())
         elif raw.strip():
             current = None  # a heading or prose ends the task block
     return tasks
