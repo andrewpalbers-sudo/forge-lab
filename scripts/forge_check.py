@@ -40,6 +40,9 @@ SCOUT_ALLOWED: tuple[str, ...] = ("TASK.md", "BACKLOG.md", "PROGRESS.md", "progr
 MAX_CHANGED_LINES = 1200
 MAX_FILE_BYTES = 1_000_000
 MAX_PROGRESS_FILE_LINES = 200
+MIN_TASK_SCORE = 8
+TASK_RE = re.compile(r"^- \[ \] \*\*([A-Z]+\d+)\b")
+SCORE_RE = re.compile(r"^\s*Score:\s*([1-3])\+([1-3])\+([1-3])\+([1-3])\s*=\s*(\d+)\s*(?:\(.*\))?\s*$")
 
 SECRET_PATTERNS: tuple[tuple[str, str], ...] = (
     ("anthropic key", r"sk-ant-[A-Za-z0-9_\-]{20,}"),
@@ -126,6 +129,51 @@ def check_file_sizes(repo: Path, files: list[str], report: Report) -> None:
             report.fail(f"file over {MAX_FILE_BYTES} bytes: {f}")
 
 
+def lint_tasks(task_md: str, report: Report) -> None:
+    """Every open task in TASK.md follows FORGE.md's task format, so Builders can rank it."""
+    tasks: list[tuple[str, list[str]]] = []
+    for line in task_md.splitlines():
+        m = TASK_RE.match(line)
+        if m:
+            tasks.append((m.group(1), []))
+        elif re.match(r"^- \[", line):
+            tasks.append(("", []))  # a checked or unbolded item ends the previous task's block
+        elif tasks:
+            tasks[-1][1].append(line)
+    seen: set[str] = set()
+    for tid, body in tasks:
+        if not tid:
+            continue
+        if tid in seen:
+            report.fail(f"TASK.md: duplicate open task ID {tid}")
+        seen.add(tid)
+        if not any(b.strip().startswith("Done check:") for b in body):
+            report.fail(f"TASK.md: {tid} has no Done check line")
+        if not any(b.strip().startswith("Blocked by:") for b in body):
+            report.fail(f"TASK.md: {tid} has no Blocked by line")
+        scores = [b for b in body if b.strip().startswith("Score:")]
+        if not scores:
+            report.fail(f"TASK.md: {tid} has no Score line")
+            continue
+        m = SCORE_RE.match(scores[0])
+        if not m:
+            report.fail(f"TASK.md: {tid} Score must read 'Score: a+b+c+d = total' with each part 1-3")
+            continue
+        parts, total = [int(x) for x in m.groups()[:4]], int(m.group(5))
+        if sum(parts) != total:
+            report.fail(f"TASK.md: {tid} Score parts add up to {sum(parts)}, not {total}")
+        elif total < MIN_TASK_SCORE:
+            report.fail(f"TASK.md: {tid} scores {total}; tasks under {MIN_TASK_SCORE} belong in BACKLOG.md")
+
+
+def check_task_file(repo: Path, head: str, report: Report) -> None:
+    shown = subprocess.run(
+        ["git", "-C", str(repo), "show", f"{head}:TASK.md"], capture_output=True, text=True
+    )
+    if shown.returncode == 0:
+        lint_tasks(shown.stdout, report)
+
+
 def added_lines(diff: str) -> str:
     return "\n".join(
         line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")
@@ -170,6 +218,8 @@ def run(repo: Path, base: str, head: str, kind: str) -> Report:
     check_size(_git(repo, "diff", "--numstat", "--no-renames", f"{base}...{head}"), report)
     scan_added_text(added_lines(_git(repo, "diff", "--no-renames", f"{base}...{head}")), report)
     check_file_sizes(repo, files, report)
+    if kind == "scout":
+        check_task_file(repo, head, report)
     return report
 
 
