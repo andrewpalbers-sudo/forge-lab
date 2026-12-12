@@ -222,3 +222,19 @@ def test_module_entry_point_runs() -> None:
     )
     assert proc.returncode == 1
     assert json.loads(proc.stdout)["kappa_flag"] is True
+
+
+def test_utf8_bom_header_is_accepted(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    f = tmp_path / "excel.csv"
+    f.write_bytes("id,judge,human\r\na,PASS,PASS\r\nb,FAIL,FAIL\r\n".encode("utf-8-sig"))
+    assert main([str(f), "--json", "--resamples", "20"]) == 0
+    assert json.loads(capsys.readouterr().out)["n"] == 2
+
+
+def test_text_report_shows_partly_defined_intervals() -> None:
+    pairs = [("PASS", "PASS")] * 9 + [("FAIL", "FAIL")]
+    out = render_text(build_report(pairs, resamples=200, seed=0))
+    tnr_line = next(line for line in out.splitlines() if line.strip().startswith("tnr"))
+    assert "/200 resamples)" in tnr_line
+    agreement_line = next(line for line in out.splitlines() if line.strip().startswith("agreement"))
+    assert "defined in" not in agreement_line

@@ -29,7 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--resamples", type=_positive, default=DEFAULT_RESAMPLES, help=f"bootstrap resamples (default {DEFAULT_RESAMPLES})")
     args = p.parse_args(argv)
     try:
-        rows = parse_grades(Path(args.file).read_text(encoding="utf-8"))
+        # utf-8-sig tolerates the byte-order mark that spreadsheet CSV exports add
+        rows = parse_grades(Path(args.file).read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError, GradesError) as e:
         p.error(str(e))  # exits 2
     report = build_report([pair for _, pair in rows], args.resamples, args.seed)

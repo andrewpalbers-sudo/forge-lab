@@ -35,10 +35,10 @@ PASS is the positive class. `tp` = both PASS, `fn` = judge FAIL / human PASS, `f
 | `judge_pass_rate`, `human_pass_rate` | each rater's share of PASS |
 | `corrected_pass_rate` | (judge pass rate + TNR - 1) / (TPR + TNR - 1), clipped to 0..1 |
 
-Any metric that would divide by zero is reported as `undefined` (JSON `null`): kappa when both raters used one label only, TPR with no human PASS, TNR with no human FAIL, and the corrected rate whenever TPR + TNR <= 1 (a judge no better than chance can't be corrected). Every metric gets a 95% percentile bootstrap interval from resampling items with replacement; the same seed always gives the same intervals, and `defined` says how many resamples the interval was built from.
+Any metric that would divide by zero is reported as `undefined` (JSON `null`): kappa when both raters used one label only, TPR with no human PASS, TNR with no human FAIL, and the corrected rate whenever TPR + TNR <= 1 (a judge no better than chance can't be corrected). Every metric gets a 95% percentile bootstrap interval from resampling items with replacement; the same seed always gives the same intervals, and `defined` says how many resamples the interval was built from (the text report shows it whenever a metric was undefined in some resamples, so a narrow interval from few resamples isn't mistaken for certainty).
 
 The **kappa flag** is raised when kappa is below 0.61 (below "substantial" agreement) or undefined.
 
-**About the corrected rate.** On the labeled set itself it always equals the human pass rate; that is an identity, not a coincidence. Its use is the next step: once TPR and TNR are measured here, the same formula turns the judge's pass rate on a larger, unlabeled batch into an estimate of the true pass rate. The intervals here show how uncertain TPR and TNR still are at this sample size.
+**About the corrected rate.** On the labeled set itself it always equals the human pass rate; that is an identity, not a coincidence. Its use is the next step: once TPR and TNR are measured here, the same formula turns the judge's pass rate on a larger, unlabeled batch into an estimate of the true pass rate. For the same reason its interval here is just the human pass rate's interval; the `tpr` and `tnr` intervals are the ones that show how much that later estimate can be trusted at this sample size.
 
 All fixtures are synthetic.

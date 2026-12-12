@@ -54,6 +54,8 @@ def render_text(report: dict[str, Any]) -> str:
     for name in METRICS:
         iv = b["intervals"][name]
         span = "undefined" if iv["low"] is None else f"{_fmt(iv['low'])} .. {_fmt(iv['high'])}"
+        if 0 < iv["defined"] < b["resamples"]:
+            span += f"  (defined in {iv['defined']}/{b['resamples']} resamples)"
         lines.append(f"  {name:<20} {_fmt(report['metrics'][name]):<10} {span}")
     status = f"FLAG: {report['kappa_flag_reason']}" if report["kappa_flag"] else f"kappa at or above {report['kappa_floor']}"
     lines.append(status)
