@@ -6,7 +6,7 @@ Grades the text of a Command Center Morning Brief against its mechanical checks,
 cd projects/cc-grader
 pip install -r requirements.txt
 python -m cc_grader tests/fixtures/over_length.txt --run-date 2026-12-09 --json
-python -m cc_grader tests/fixtures/real_layout.txt --doc-name "2027-03-01 - Morning Brief - OK"
+python -m cc_grader tests/fixtures/real_layout/mon_ok.txt --doc-name "2027-03-01 - Morning Brief - OK"
 python -m pytest -q          # or, from the repo root: pytest projects/cc-grader -q
 ```
 

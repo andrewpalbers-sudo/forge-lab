@@ -16,7 +16,7 @@ FIX = Path(__file__).parent / "fixtures"
 RUN = date(2026, 12, 9)
 CLEAN = (FIX / "clean.txt").read_text(encoding="utf-8")
 DOC = "2026-12-09 - Morning Brief - OK"
-REAL = FIX / "real_layout.txt"
+REAL = FIX / "real_layout" / "mon_ok.txt"
 REAL_RUN = date(2027, 3, 1)
 
 
