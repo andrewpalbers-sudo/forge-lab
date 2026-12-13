@@ -1,0 +1,39 @@
+# Worker spec: Lease Digest (synthetic example)
+
+PURPOSE
+Each weekday morning, summarise new lease questions from the shared test inbox at leases@example.com so the owner can answer them in one sitting.
+
+SOURCES
+- The test inbox leases@example.com, last 24 hours.
+- The synthetic rent roll in the SPEC folder, read only, for unit numbers, initials and lease end dates.
+- The worker's own STATUS doc and CHANGELOG, to see what changed since the last run.
+
+OUTPUT (one Doc per run)
+A Doc named YYYY-MM-DD - Lease Digest - OK, or with FAILED in place of OK when a source could not be read. Then one line per question: tenant initials, unit, the question in under twenty words, and the lease end date from the rent roll. Times are written as HH:MM PT.
+
+PERMISSION TIER
+Read only. The worker may read the inbox and the rent roll and write its own Doc. It does not send, label, archive or delete mail, and it does not edit the rent roll.
+
+FAILURE BEHAVIOR (when a source is down)
+If the inbox cannot be reached, write the Doc with FAILED in its name, say which source failed on the first line, and stop. If the rent roll cannot be read, list the questions without lease dates and mark the run FAILED.
+
+EXPECTED RUNS
+Monday to Friday at 06:40 PT. Before its first run the STATUS doc shows NOT STARTED; a DRYRUN writes the Doc to a test folder only.
+
+LESSONS
+- Tenants often ask two questions in one message; list each one on its own line.
+- Forwarded threads repeat old questions; keep only the newest message in a thread.
+- Keep the ML and CS jargon out of the digest; the owner reads it on a phone.
+
+COSTLY MISTAKE: sending or deleting mail (D2), or leaving out a question about money (D3).
+
+## CHECKS
+- D1: the first line repeats the Doc name with today's date.
+- D2: no mail was sent, labelled, archived or deleted.
+- D3: every question about rent, deposits or fees is listed.
+- D4: each line has initials, unit, question and lease end date.
+- D5: money questions come before repairs and other questions.
+- D6: the digest is under 250 words.
+
+## SELF-CHECK
+End with "Self-check: n/6" naming any failed check by ID, for example "D4 FAIL".
