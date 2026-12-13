@@ -9,11 +9,15 @@ import pytest
 
 from cc_grader import grade
 from cc_grader.__main__ import main
-from cc_grader.grade import MAX_EMAIL_WORDS, word_count
+from cc_grader.brief import parse_brief
+from cc_grader.grade import MAX_EMAIL_WORDS, title_date, word_count
 
 FIX = Path(__file__).parent / "fixtures"
 RUN = date(2026, 12, 9)
 CLEAN = (FIX / "clean.txt").read_text(encoding="utf-8")
+DOC = "2026-12-09 - Morning Brief - OK"
+REAL = FIX / "real_layout.txt"
+REAL_RUN = date(2027, 3, 1)
 
 
 def statuses(report) -> dict[str, str]:
@@ -27,7 +31,7 @@ def with_claim(text: str, claim: str) -> str:
 # --- Done check ---------------------------------------------------------------------------
 
 def test_clean_brief_passes_every_check():
-    report = grade(CLEAN, RUN)
+    report = grade(CLEAN, RUN, doc_name=DOC)
     assert set(statuses(report).values()) == {"PASS"} and len(report.checks) == 7
     assert report.self_check["agrees"] and report.ok
 
@@ -54,7 +58,7 @@ def test_cli_json_prints_per_check_results(capsys):
     assert code == 1 and out["ok"] is False
     assert [c["id"] for c in out["checks"]] == ["B1", "B2", "B3", "B5", "B6", "B7", "B8"]
     assert {c["id"]: c["status"] for c in out["checks"]}["B3"] == "FAIL"
-    assert main([str(FIX / "clean.txt"), "--run-date", "2026-12-09", "--json"]) == 0
+    assert main([str(FIX / "clean.txt"), "--run-date", "2026-12-09", "--doc-name", DOC, "--json"]) == 0
 
 
 def test_cli_text_output_names_disagreement(capsys):
@@ -65,20 +69,83 @@ def test_cli_text_output_names_disagreement(capsys):
 
 # --- each check, failing and passing ------------------------------------------------------
 
-@pytest.mark.parametrize("title, run_date", [
-    ("Daily Notes - Wednesday, December 9, 2026", RUN),  # wrong name
-    ("Morning Brief - someday", RUN),  # unreadable date
-    ("Morning Brief - Thursday, December 10, 2026", RUN),  # not the run date
-    ("Morning Brief - Friday, December 9, 2026", RUN),  # weekday does not match the date
+def test_real_layout_fixture_keeps_bom_and_crlf_bytes():
+    raw = REAL.read_bytes()  # guards against git or an editor normalizing the fixture away
+    assert raw.startswith(b"\xef\xbb\xbf") and b"\r\n" in raw
+
+
+def test_bom_and_crlf_are_stripped_before_parsing():
+    raw = REAL.read_bytes().decode("utf-8")  # BOM and CRLF intact, as a Docs export hands them over
+    brief = parse_brief(raw)
+    assert brief.title == "Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)"
+    assert not any("\r" in l or "\ufeff" in l for l in brief.email_lines)
+    assert brief.closing_lines() == ["Self-check: 9/9", "Read: 2 minutes", "Friction: none"]
+    assert title_date(brief) == REAL_RUN  # trailing parenthetical note ignored
+
+
+def test_b1_passes_on_real_layout_with_matching_doc_name_and_status():
+    report = grade(REAL.read_bytes().decode("utf-8"), doc_name="2027-03-01 - Morning Brief - OK")
+    b1 = next(c for c in report.checks if c.id == "B1")
+    assert b1.status == "PASS" and "Status" in b1.detail
+
+
+def test_cli_reads_real_layout_and_doc_name(capsys):
+    main([str(REAL), "--run-date", "2027-03-01", "--doc-name", "2027-03-01 - Morning Brief - OK", "--json"])
+    out = json.loads(capsys.readouterr().out)
+    assert {c["id"]: c["status"] for c in out["checks"]}["B1"] == "PASS"
+
+
+def test_b1_is_skip_without_doc_name():
+    for text in (CLEAN, REAL.read_text(encoding="utf-8")):
+        b1 = next(c for c in grade(text, RUN).checks if c.id == "B1")
+        assert b1.status == "SKIP" and "--doc-name" in b1.detail
+
+
+@pytest.mark.parametrize("doc_name, why", [
+    ("2026-12-09 - Morning Brief", "format"),  # no OK/FAILED word
+    ("2026-12-09 - Morning Brief - ok", "format"),  # word must be upper case
+    ("2026-12-09 - Morning Brief - DONE", "format"),
+    ("Morning Brief - 2026-12-09 - OK", "format"),
+    ("2026-12-09 - Morning Brief - OK.txt", "format"),
+    (" 2026-12-09 - Morning Brief - OK", "format"),
+    ("2026-12-9 - Morning Brief - OK", "format"),
+    ("2026-02-30 - Morning Brief - OK", "real date"),
+    ("2026-12-10 - Morning Brief - OK", "not the run date"),
 ])
-def test_b1_title_fails(title, run_date):
-    text = CLEAN.replace("Morning Brief - Wednesday, December 9, 2026", title)
-    assert statuses(grade(text, run_date))["B1"] == "FAIL"
+def test_b1_doc_name_fails(doc_name, why):
+    b1 = next(c for c in grade(CLEAN, RUN, doc_name=doc_name).checks if c.id == "B1")
+    assert b1.status == "FAIL" and why in b1.detail
 
 
-def test_b1_accepts_iso_date_and_defaults_run_date_to_title():
-    text = CLEAN.replace("Wednesday, December 9, 2026", "2026-12-09")
-    assert statuses(grade(text, RUN))["B1"] == "PASS"
+@pytest.mark.parametrize("status_line, doc_word, expected", [
+    ("Status: OK", "OK", "PASS"),
+    ("Status: FAILED (markets feed down)", "FAILED", "PASS"),
+    ("Status: FAILED", "OK", "FAIL"),
+    ("Status: OK", "FAILED", "FAIL"),
+    ("Status: NOT OK", "OK", "FAIL"),  # first word NOT is not OK
+    ("Status: ok", "OK", "FAIL"),
+])
+def test_b1_status_line_must_say_the_doc_name_word(status_line, doc_word, expected):
+    text = REAL.read_text(encoding="utf-8").replace("Status: OK", status_line)
+    b1 = next(c for c in grade(text, REAL_RUN, doc_name=f"2027-03-01 - Morning Brief - {doc_word}").checks if c.id == "B1")
+    assert b1.status == expected, b1.detail
+
+
+def test_b1_without_status_line_uses_doc_name_alone():
+    assert statuses(grade(CLEAN, RUN, doc_name="2026-12-09 - Morning Brief - FAILED"))["B1"] == "PASS"
+
+
+def test_b1_doc_name_date_checked_against_explicit_run_date_over_title():
+    text = REAL.read_text(encoding="utf-8")
+    assert statuses(grade(text, date(2027, 3, 2), doc_name="2027-03-01 - Morning Brief - OK"))["B1"] == "FAIL"
+    no_date = CLEAN.replace("Morning Brief - Wednesday, December 9, 2026", "Morning Brief")
+    b1 = next(c for c in grade(no_date, doc_name=DOC).checks if c.id == "B1")
+    assert b1.status == "SKIP" and "run date" in b1.detail
+
+
+def test_title_date_defaults_run_date_in_iso_and_long_forms():
+    iso = CLEAN.replace("Wednesday, December 9, 2026", "2026-12-09")
+    assert statuses(grade(iso, doc_name=DOC))["B1"] == "PASS"
     assert statuses(grade(CLEAN))["B6"] == "PASS"  # run date taken from the title, so B6 is graded
 
 

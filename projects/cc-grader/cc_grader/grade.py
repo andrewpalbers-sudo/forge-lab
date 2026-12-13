@@ -1,6 +1,7 @@
 """The mechanical checks. Each returns PASS, FAIL or SKIP (cannot be graded) with a reason.
 
-B1  title line names the brief: "Morning Brief - <date>", and the date is the run date
+B1  the Doc name (--doc-name) is "YYYY-MM-DD - Morning Brief - OK|FAILED", its date is the run date, and a
+    "Status:" line, when present, says the same word; SKIP when no Doc name is given
 B2  required sections appear in order: Today, Calendar, Markets, Workers
 B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
@@ -20,7 +21,9 @@ from .brief import Brief, parse_brief
 SECTIONS = ("Today", "Calendar", "Markets", "Workers")
 MAX_EMAIL_WORDS = 450
 CLOSING = ("Self-check:", "Read:", "Friction:")
-_TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+)$", re.I)
+_TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
+DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>OK|FAILED)$")
+_STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]+)")
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 _SOURCE = re.compile(r"\bsource:\s*\S", re.I)
 _WORKER = re.compile(r"^\s*[-*]\s*(?P<name>[^:]+):\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
@@ -72,19 +75,33 @@ def title_date(brief: Brief) -> date | None:
     return parse_date(m.group(1)) if m else None
 
 
-def check_title(brief: Brief, run_date: date | None) -> CheckResult:
-    m = _TITLE.match(brief.title)
+def status_word(brief: Brief) -> str | None:
+    """The first word of the first "Status:" line anywhere in the Doc, or None when there is no such line."""
+    for line in brief.email_lines + brief.rest_lines:
+        m = _STATUS.match(line)
+        if m:
+            return m.group("word")
+    return None
+
+
+def check_doc_name(brief: Brief, doc_name: str | None, run_date: date | None) -> CheckResult:
+    if doc_name is None:
+        return CheckResult("B1", "SKIP", "no Doc name given (pass --doc-name)")
+    m = DOC_NAME.match(doc_name)
     if not m:
-        return CheckResult("B1", "FAIL", f"first line is not 'Morning Brief - <date>': {brief.title[:60]!r}")
-    d = parse_date(m.group(1))
-    if d is None:
-        return CheckResult("B1", "FAIL", f"title date not readable: {m.group(1)!r}")
-    weekday = m.group(1).split(",")[0].strip()
-    if "," in m.group(1) and weekday.isalpha() and weekday.lower() not in (d.strftime("%A").lower(), d.strftime("%a").lower()):
-        return CheckResult("B1", "FAIL", f"{weekday} does not match {d} ({d.strftime('%A')})")
-    if run_date and d != run_date:
-        return CheckResult("B1", "FAIL", f"title date {d} is not the run date {run_date}")
-    return CheckResult("B1", "PASS", f"title dated {d}")
+        return CheckResult("B1", "FAIL", f"Doc name is not in the format 'YYYY-MM-DD - Morning Brief - OK|FAILED': {doc_name[:80]!r}")
+    try:
+        d = date.fromisoformat(m.group("date"))
+    except ValueError:
+        return CheckResult("B1", "FAIL", f"Doc name date is not a real date: {m.group('date')!r}")
+    if run_date is None:
+        return CheckResult("B1", "SKIP", "no run date to compare the Doc name with (give --run-date or date the title)")
+    if d != run_date:
+        return CheckResult("B1", "FAIL", f"Doc name date {d} is not the run date {run_date}")
+    word, status = m.group("word"), status_word(brief)
+    if status is not None and status != word:
+        return CheckResult("B1", "FAIL", f"Doc name says {word} but the Status: line says {status}")
+    return CheckResult("B1", "PASS", f"Doc name dated {d}, {word}" + ("" if status is None else ", matches Status: line"))
 
 
 def check_sections(brief: Brief) -> CheckResult:
@@ -191,11 +208,12 @@ def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
     return result
 
 
-def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] | None = None) -> Report:
+def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] | None = None,
+          doc_name: str | None = None) -> Report:
     brief = parse_brief(text)
     run_date = run_date or title_date(brief)
     checks = [
-        check_title(brief, run_date),
+        check_doc_name(brief, doc_name, run_date),
         check_sections(brief),
         check_length(brief),
         check_markets(brief),

@@ -6,16 +6,17 @@ Grades the text of a Command Center Morning Brief against its mechanical checks,
 cd projects/cc-grader
 pip install -r requirements.txt
 python -m cc_grader tests/fixtures/over_length.txt --run-date 2026-12-09 --json
+python -m cc_grader tests/fixtures/real_layout.txt --doc-name "2027-03-01 - Morning Brief - OK"
 python -m pytest -q          # or, from the repo root: pytest projects/cc-grader -q
 ```
 
-Exit code 0 when every graded check passes and the self-check agrees, 1 when not, 2 for bad input (missing file, unreadable `--first-runs`). `--run-date` defaults to the date in the title. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates for workers whose line doesn't carry `(first run YYYY-MM-DD)`.
+Exit code 0 when every graded check passes and the self-check agrees, 1 when not, 2 for bad input (missing file, unreadable `--first-runs`). `--run-date` defaults to the date in the title (`Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)`: a trailing note in parentheses is ignored). `--doc-name` is the Google Doc's name; without it B1 is SKIP. A UTF-8 byte-order mark and CRLF line ends, as Docs exports have them, are stripped before parsing. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates for workers whose line doesn't carry `(first run YYYY-MM-DD)`.
 
 ## Checks
 
 | ID | Check |
 |---|---|
-| B1 | First line is `Morning Brief - <date>` and the date is the run date |
+| B1 | `--doc-name` is exactly `YYYY-MM-DD - Morning Brief - OK` or `... - FAILED`, its date is the run date, and a `Status:` line, when present, starts with the same word. SKIP without `--doc-name` or without a run date |
 | B2 | Sections `## Today`, `## Calendar`, `## Markets`, `## Workers` appear in that order |
 | B3 | Email-bound text is fewer than 450 words (a word is a token with a letter or digit; `-` and `##` markers don't count) |
 | B5 | Every market bullet has `source: ...` and a time (`07:05`), or says `UNAVAILABLE` |
