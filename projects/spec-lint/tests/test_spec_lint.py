@@ -489,6 +489,10 @@ def test_shouting_in_a_sentence_still_fails(line, word):
     ("NEVER SEND MAIL", ["NEVER"]),
     ("## DO NOT DELETE", ["DO", "NOT"]),
     ("OUTPUT (NEVER skip this)", ["NEVER"]),
+    ("CRITICAL", ["CRITICAL"]),
+    ("DON'T SEND", ["DON'T"]),
+    ("MUST READ", ["MUST"]),
+    ("SHOUT", []),  # a lone capitalised word with no emphasis word is a heading (F22)
 ])
 def test_emphasis_words_fail_even_on_a_heading_only_line(line, words):
     assert [w for _, w in shouting_words(parse_spec(line + "\n"))] == words
