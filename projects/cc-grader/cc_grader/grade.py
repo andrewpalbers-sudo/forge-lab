@@ -23,7 +23,7 @@ MAX_EMAIL_WORDS = 450
 CLOSING = ("Self-check:", "Read:", "Friction:")
 _TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
 DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>OK|FAILED)$")
-_STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]+)")
+_STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]*)")  # empty word: a bare "Status:" line
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 _SOURCE = re.compile(r"\bsource:\s*\S", re.I)
 _WORKER = re.compile(r"^\s*[-*]\s*(?P<name>[^:]+):\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
@@ -87,7 +87,7 @@ def status_word(brief: Brief) -> str | None:
 def check_doc_name(brief: Brief, doc_name: str | None, run_date: date | None) -> CheckResult:
     if doc_name is None:
         return CheckResult("B1", "SKIP", "no Doc name given (pass --doc-name)")
-    m = DOC_NAME.match(doc_name)
+    m = DOC_NAME.fullmatch(doc_name)  # fullmatch: a trailing newline must not slip past $
     if not m:
         return CheckResult("B1", "FAIL", f"Doc name is not in the format 'YYYY-MM-DD - Morning Brief - OK|FAILED': {doc_name[:80]!r}")
     try:
@@ -100,7 +100,7 @@ def check_doc_name(brief: Brief, doc_name: str | None, run_date: date | None) ->
         return CheckResult("B1", "FAIL", f"Doc name date {d} is not the run date {run_date}")
     word, status = m.group("word"), status_word(brief)
     if status is not None and status != word:
-        return CheckResult("B1", "FAIL", f"Doc name says {word} but the Status: line says {status}")
+        return CheckResult("B1", "FAIL", f"Doc name says {word} but the Status: line says {status or 'nothing'}")
     return CheckResult("B1", "PASS", f"Doc name dated {d}, {word}" + ("" if status is None else ", matches Status: line"))
 
 

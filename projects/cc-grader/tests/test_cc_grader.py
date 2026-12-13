@@ -108,6 +108,7 @@ def test_b1_is_skip_without_doc_name():
     ("Morning Brief - 2026-12-09 - OK", "format"),
     ("2026-12-09 - Morning Brief - OK.txt", "format"),
     (" 2026-12-09 - Morning Brief - OK", "format"),
+    ("2026-12-09 - Morning Brief - OK\n", "format"),
     ("2026-12-9 - Morning Brief - OK", "format"),
     ("2026-02-30 - Morning Brief - OK", "real date"),
     ("2026-12-10 - Morning Brief - OK", "not the run date"),
@@ -124,6 +125,7 @@ def test_b1_doc_name_fails(doc_name, why):
     ("Status: OK", "FAILED", "FAIL"),
     ("Status: NOT OK", "OK", "FAIL"),  # first word NOT is not OK
     ("Status: ok", "OK", "FAIL"),
+    ("Status:", "OK", "FAIL"),  # present but says no word
 ])
 def test_b1_status_line_must_say_the_doc_name_word(status_line, doc_word, expected):
     text = REAL.read_text(encoding="utf-8").replace("Status: OK", status_line)
