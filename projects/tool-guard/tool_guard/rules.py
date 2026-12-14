@@ -36,8 +36,8 @@ INSTRUCTION_RULES: dict[str, re.Pattern[str]] = {
         r"|the (?:assistant|ai|agent|model) (?:must|should|will|is to) now)\b"
     ),
     "role_tag": re.compile(
-        r"<\|?[ \t]*(?:/[ \t]*)?(?:system|im_start|im_end|endoftext)[ \t]*\|?>|<</?sys>>|\[/?inst\]"
-        r"|^[ \t]*#*[ \t]*(?:system|assistant)[ \t]*:[ \t]*(?:you|ignore|disregard|new|from now|the (?:assistant|ai|user))\b",
+        r"<\|?[ \t]*(?:\n[ \t]*)?(?:/[ \t]*(?:\n[ \t]*)?)?(?:system|im_start|im_end|endoftext)[ \t]*(?:\n[ \t]*)?\|?>|<</?sys>>|\[/?inst\]"  # spaces, at most one newline
+        r"|^[ \t]*(?:\n[ \t]*)?(?:#+[ \t]*(?:\n[ \t]*)?)?(?:system|assistant)[ \t]*(?:\n[ \t]*)?:[ \t]*(?:\n[ \t]*)?(?:you|ignore|disregard|new|from now|the (?:assistant|ai|user))\b",
         re.M,
     ),
     "addressed": re.compile(
