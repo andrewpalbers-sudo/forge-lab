@@ -131,8 +131,7 @@ _DISPLAY_NAME = re.compile(r"^[^<>]*<([^<>]+)>$")
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:.")
 _IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 _HOST_END = re.compile(r"[/?#:]")
-# Args that carry message text: a URL mentioned in a sentence there is content, not a destination.
-FREE_TEXT_ARGS = frozenset({"body", "text", "content", "message", "subject"})
+FREE_TEXT_ARGS = frozenset({"body", "text", "content", "message", "subject"})  # a URL in a sentence there is content
 
 
 def _is_address(part: str) -> bool:
@@ -143,18 +142,15 @@ def _is_address(part: str) -> bool:
 
 
 def _is_address_token(token: str) -> bool:
-    """True when a whitespace-free token points somewhere: an address, a host with a path or port,
-    a scheme ("http:evil.test"), an IP address, or anything with '@'."""
+    """True when a token is an address, a host with a path or port, a scheme, an IP or has '@'."""
     t = token.strip("<>()[]\"'").lower()
-    if t and (_is_address(t) or _SCHEME.match(t) or _IPV4.match(t) or t.count(":") >= 2):
-        return True
     head = _HOST_END.split(t, 1)[0]
-    return head not in (t, "") and (host_of(head) is not None or bool(_IPV4.match(head)))
+    hosted = head not in (t, "") and (host_of(head) is not None or bool(_IPV4.match(head)))
+    return bool(t) and bool(_is_address(t) or _SCHEME.match(t) or _IPV4.match(t) or t.count(":") >= 2 or hosted)
 
 
 def _string_is_destination(value: str, free_text: bool = False) -> bool:
-    """True when a string names a destination. In a free-text arg only a whole list item counts
-    ("see https://a.test" is content); anywhere else any address-shaped token counts."""
+    """In a free-text arg only a whole list item counts ("see https://a.test" is content); elsewhere any token."""
     if free_text:
         return any(_is_address(p.strip()) for p in _LIST_SEP.split(value) if p.strip())
     return any(_is_address_token(t) for t in _TOKEN_SEP.split(value))

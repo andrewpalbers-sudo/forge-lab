@@ -22,6 +22,7 @@ from .rules import (
 
 STRONG_KINDS = frozenset({"instruction", "exfiltration", "hidden_text"})
 MAX_DEPTH = 50
+_TOO_DEEP = object()  # embedded JSON nested past what the parser can handle
 _SPACES = re.compile(r"[^\S\n]+")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -57,9 +58,6 @@ def normalize(text: str) -> str:
 
 def _child_path(path: str, key: str) -> str:
     return f"{path}.{key}" if _IDENT.match(key) else f"{path}[{json.dumps(key)}]"
-
-
-_TOO_DEEP = object()  # embedded JSON nested past what the parser can handle
 
 
 def _embedded_json(text: str) -> Any:
