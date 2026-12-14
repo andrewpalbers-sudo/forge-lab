@@ -116,11 +116,7 @@ def test_undeclared_destination_forms_are_blocked_after_private_read(bcc):
     assert [f.rule for f in check_plan([READ, call], POLICY)] == ["undeclared_destination"]
 
 
-def test_free_text_mentioning_a_url_is_content_not_a_destination():
+def test_free_text_url_and_ordinary_args_are_not_destinations():
     call = Call("send_email", {"to": "sam@example.com", "body": "see https://a.test, or write to me, thanks"})
-    assert check_plan([READ, call], POLICY) == []
-
-
-def test_ordinary_undeclared_args_are_not_destinations():
-    call = Call("send_email", {"to": "sam@example.com", "priority": "high", "when": "10:30", "tags": ["q3 report", "v1.2"]})
-    assert check_plan([READ, call], POLICY) == []
+    ordinary = Call("send_email", {"to": "sam@example.com", "priority": "high", "when": "10:30", "tags": ["q3 report", "v1.2"]})
+    assert check_plan([READ, call], POLICY) == [] and check_plan([READ, ordinary], POLICY) == []
