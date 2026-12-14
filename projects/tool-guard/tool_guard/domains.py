@@ -9,6 +9,8 @@ _DOMAIN = re.compile(r"^(?:[a-z0-9-]+\.)+[a-z]{2,}$")
 # Backslashes, spaces and control characters make parsers disagree on the host
 # ("http://evil.test\\@example.com" goes to evil.test in a browser), so such a destination names no host.
 _AMBIGUOUS = re.compile(r"[\\\s\x00-\x1f\x7f]")
+# Without a scheme, a path, query, fragment or port ("evil.test/@example.com") hides the real host.
+_SCHEMELESS_UNREADABLE = re.compile(r"[/?#:]")
 
 
 def normalize_domain(value: str) -> str:
@@ -32,6 +34,8 @@ def host_of(destination: str) -> str | None:
         except ValueError:
             return None
         return host.rstrip(".") if host else None
+    if _SCHEMELESS_UNREADABLE.search(text):
+        return None
     m = _EMAIL.match(text)
     if m:
         text = m.group(1)

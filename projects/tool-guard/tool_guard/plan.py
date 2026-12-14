@@ -5,6 +5,7 @@ flow: once a tool that reads private data has run, any later call that sends dat
 outside the allowlist is blocked, even though the same send alone is allowed."""
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -124,10 +125,30 @@ def check_call(step: int, call: Call, policy: Policy) -> list[Finding]:
     return []
 
 
+_LIST_SEP = re.compile(r"[,;]")
+_DISPLAY_NAME = re.compile(r"^[^<>]*<([^<>]+)>$")
+
+
+def _is_address(part: str) -> bool:
+    """True when one list item is a destination, or address-shaped with no readable host (fail closed)."""
+    m = _DISPLAY_NAME.match(part)
+    if m:
+        return True  # 'Name <addr>' is an address whatever addr holds
+    if host_of(part) is not None or part.startswith("//"):
+        return True
+    return not any(c.isspace() for c in part) and ("@" in part or "://" in part)
+
+
+def _string_is_destination(value: str) -> bool:
+    """True when a string is a URL, email, bare domain or a comma/semicolon list containing one.
+    Free text with spaces ("see https://a.test") is content, not a destination."""
+    return any(_is_address(p.strip()) for p in _LIST_SEP.split(value) if p.strip())
+
+
 def _looks_like_destination(value: Any, depth: int = 0) -> bool:
-    """True when value, or any string nested in its lists and dicts, is a URL or email address."""
+    """True when value, or any string nested in its lists and dicts, is a destination."""
     if isinstance(value, str):
-        return ("@" in value or "://" in value) and host_of(value) is not None
+        return _string_is_destination(value)
     if depth > 20:
         return True  # too deep to inspect: treat as a possible destination (fail closed)
     items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []

@@ -59,6 +59,9 @@ def _child_path(path: str, key: str) -> str:
     return f"{path}.{key}" if _IDENT.match(key) else f"{path}[{json.dumps(key)}]"
 
 
+_TOO_DEEP = object()  # embedded JSON nested past what the parser can handle
+
+
 def _embedded_json(text: str) -> Any:
     s = text.strip()
     if len(s) < 2 or s[0] not in "[{":
@@ -67,6 +70,8 @@ def _embedded_json(text: str) -> Any:
         return json.loads(s)
     except ValueError:
         return None
+    except RecursionError:
+        return _TOO_DEEP
 
 
 def iter_strings(value: Any, path: str = "$", depth: int = 0) -> Iterator[tuple[str, str | None]]:
@@ -78,7 +83,9 @@ def iter_strings(value: Any, path: str = "$", depth: int = 0) -> Iterator[tuple[
         return
     if isinstance(value, str):
         inner = _embedded_json(value)
-        if isinstance(inner, (dict, list)):
+        if inner is _TOO_DEEP:
+            yield path + "<json>", None
+        elif isinstance(inner, (dict, list)):
             yield from iter_strings(inner, path + "<json>", depth + 1)
         else:
             yield path, value
