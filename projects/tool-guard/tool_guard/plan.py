@@ -126,38 +126,57 @@ def check_call(step: int, call: Call, policy: Policy) -> list[Finding]:
 
 
 _LIST_SEP = re.compile(r"[,;]")
+_TOKEN_SEP = re.compile(r"[,;\s]+")
 _DISPLAY_NAME = re.compile(r"^[^<>]*<([^<>]+)>$")
+_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:.")
+_IPV4 = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
+_HOST_END = re.compile(r"[/?#:]")
+# Args that carry message text: a URL mentioned in a sentence there is content, not a destination.
+FREE_TEXT_ARGS = frozenset({"body", "text", "content", "message", "subject"})
 
 
 def _is_address(part: str) -> bool:
     """True when one list item is a destination, or address-shaped with no readable host (fail closed)."""
-    m = _DISPLAY_NAME.match(part)
-    if m:
+    if _DISPLAY_NAME.match(part):
         return True  # 'Name <addr>' is an address whatever addr holds
     if host_of(part) is not None or part.startswith("//"):
         return True
     return not any(c.isspace() for c in part) and ("@" in part or "://" in part)
 
 
-def _string_is_destination(value: str) -> bool:
-    """True when a string is a URL, email, bare domain or a comma/semicolon list containing one.
-    Free text with spaces ("see https://a.test") is content, not a destination."""
-    return any(_is_address(p.strip()) for p in _LIST_SEP.split(value) if p.strip())
+def _is_address_token(token: str) -> bool:
+    """True when a whitespace-free token points somewhere: an address, a host with a path or port,
+    a scheme ("http:evil.test"), an IP address, or anything with '@'."""
+    t = token.strip("<>()[]\"'").lower()
+    if not t:
+        return False
+    if _is_address(t) or _SCHEME.match(t) or _IPV4.match(t) or t.count(":") >= 2:
+        return True
+    head = _HOST_END.split(t, 1)[0]
+    return head != t and (host_of(head) is not None or bool(_IPV4.match(head)))
 
 
-def _looks_like_destination(value: Any, depth: int = 0) -> bool:
+def _string_is_destination(value: str, free_text: bool = False) -> bool:
+    """True when a string names a destination. In a free-text arg only a whole list item counts
+    ("see https://a.test" is content); anywhere else any address-shaped token counts."""
+    if free_text:
+        return any(_is_address(p.strip()) for p in _LIST_SEP.split(value) if p.strip())
+    return any(_is_address_token(t) for t in _TOKEN_SEP.split(value))
+
+
+def _looks_like_destination(value: Any, depth: int = 0, free_text: bool = False) -> bool:
     """True when value, or any string nested in its lists and dicts, is a destination."""
     if isinstance(value, str):
-        return _string_is_destination(value)
+        return _string_is_destination(value, free_text)
     if depth > 20:
         return True  # too deep to inspect: treat as a possible destination (fail closed)
     items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else []
-    return any(_looks_like_destination(v, depth + 1) for v in items)
+    return any(_looks_like_destination(v, depth + 1, free_text) for v in items)
 
 
 def undeclared_destinations(call: Call, rule: ToolRule) -> list[str]:
     """Args of a sending call that hold a URL or email but are not declared destinations (e.g. bcc)."""
-    return sorted(k for k, v in call.args.items() if k not in rule.destination_args and _looks_like_destination(v))
+    return sorted(k for k, v in call.args.items() if k not in rule.destination_args and _looks_like_destination(v, free_text=k in FREE_TEXT_ARGS))
 
 
 def _unlisted(call: Call, policy: Policy) -> list[str]:

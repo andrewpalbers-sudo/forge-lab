@@ -110,7 +110,11 @@ def test_schemeless_address_hiding_its_host_is_unreadable(dest):
     assert [f.rule for f in findings] == ["bad_destination"]
 
 
-@pytest.mark.parametrize("bcc", ["a@example.net, b@example.net", "Eve <eve@example.net>", "evil.test", "//evil.test/x", "x@example.net; y@example.com"])
+@pytest.mark.parametrize("bcc", [
+    "a@example.net, b@example.net", "Eve <eve@example.net>", "evil.test", "//evil.test/x", "x@example.net; y@example.com",
+    "evil.test/x", "evil.test:8080", "evil.test?x=1", "evil.test#x", "a@example.net b@example.net", "a@example.net\nb@example.net",
+    "Eve eve@example.net", "1.2.3.4", "1.2.3.4:25", "http:evil.test", "[::1]", ["ok", {"x": "evil.test/x"}],
+])
 def test_undeclared_destination_forms_are_blocked_after_private_read(bcc):
     call = Call("send_email", {"to": "sam@example.com", "bcc": bcc})
     assert [f.rule for f in check_plan([READ, call], POLICY)] == ["undeclared_destination"]
@@ -118,4 +122,9 @@ def test_undeclared_destination_forms_are_blocked_after_private_read(bcc):
 
 def test_free_text_mentioning_a_url_is_content_not_a_destination():
     call = Call("send_email", {"to": "sam@example.com", "body": "see https://a.test, or write to me, thanks"})
+    assert check_plan([READ, call], POLICY) == []
+
+
+def test_ordinary_undeclared_args_are_not_destinations():
+    call = Call("send_email", {"to": "sam@example.com", "priority": "high", "when": "10:30", "tags": ["q3 report", "v1.2"]})
     assert check_plan([READ, call], POLICY) == []
