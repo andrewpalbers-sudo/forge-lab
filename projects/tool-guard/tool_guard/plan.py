@@ -137,10 +137,8 @@ FREE_TEXT_ARGS = frozenset({"body", "text", "content", "message", "subject"})
 
 def _is_address(part: str) -> bool:
     """True when one list item is a destination, or address-shaped with no readable host (fail closed)."""
-    if _DISPLAY_NAME.match(part):
+    if _DISPLAY_NAME.match(part) or host_of(part) is not None or part.startswith("//"):
         return True  # 'Name <addr>' is an address whatever addr holds
-    if host_of(part) is not None or part.startswith("//"):
-        return True
     return not any(c.isspace() for c in part) and ("@" in part or "://" in part)
 
 
@@ -148,12 +146,10 @@ def _is_address_token(token: str) -> bool:
     """True when a whitespace-free token points somewhere: an address, a host with a path or port,
     a scheme ("http:evil.test"), an IP address, or anything with '@'."""
     t = token.strip("<>()[]\"'").lower()
-    if not t:
-        return False
-    if _is_address(t) or _SCHEME.match(t) or _IPV4.match(t) or t.count(":") >= 2:
+    if t and (_is_address(t) or _SCHEME.match(t) or _IPV4.match(t) or t.count(":") >= 2):
         return True
     head = _HOST_END.split(t, 1)[0]
-    return head != t and (host_of(head) is not None or bool(_IPV4.match(head)))
+    return head not in (t, "") and (host_of(head) is not None or bool(_IPV4.match(head)))
 
 
 def _string_is_destination(value: str, free_text: bool = False) -> bool:
