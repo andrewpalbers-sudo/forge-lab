@@ -1,4 +1,4 @@
-"""python -m cc_grader <brief.txt> [--run-date YYYY-MM-DD] [--first-runs workers.json] [--json]
+"""python -m cc_grader <brief.txt> [--run-date YYYY-MM-DD] [--doc-name NAME] [--first-runs workers.json] [--json]
 
 Exit code 0 when every graded check passes and the self-check line agrees, 1 when not, 2 for bad input.
 """
@@ -34,15 +34,16 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="cc_grader", description="Grade a Morning Brief's mechanical checks.")
     p.add_argument("file")
     p.add_argument("--run-date", type=date.fromisoformat, help="defaults to the date in the title")
+    p.add_argument("--doc-name", help="the Doc's name, e.g. '2027-03-01 - Morning Brief - OK' (B1 is SKIP without it)")
     p.add_argument("--first-runs", help="JSON object: worker name -> first run date (YYYY-MM-DD)")
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
     try:
-        text = Path(args.file).read_text(encoding="utf-8")
+        text = Path(args.file).read_text(encoding="utf-8-sig")
         first_runs = _first_runs(args.first_runs)
     except (OSError, ValueError, AttributeError, TypeError) as e:  # missing file, bad JSON or bad date: usage error, not a grade
         p.error(str(e))
-    report = grade(text, args.run_date, first_runs)
+    report = grade(text, args.run_date, first_runs, args.doc_name)
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
