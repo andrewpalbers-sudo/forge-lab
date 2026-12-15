@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -491,8 +492,27 @@ def test_shouting_in_a_sentence_still_fails(line, word):
     ("OUTPUT (NEVER skip this)", ["NEVER"]),
     ("CRITICAL", ["CRITICAL"]),
     ("DON'T SEND", ["DON'T"]),
+    ("DON’T SEND", ["DON’T"]),  # curly apostrophe
     ("MUST READ", ["MUST"]),
     ("SHOUT", []),  # a lone capitalised word with no emphasis word is a heading (F22)
 ])
 def test_emphasis_words_fail_even_on_a_heading_only_line(line, words):
     assert [w for _, w in shouting_words(parse_spec(line + "\n"))] == words
+
+
+@pytest.mark.parametrize("line", [
+    "A" + " " * 3000 + "report",  # looks like a heading until the last word
+    "A" + "\t \u00a0" * 1000 + "report",
+    "CHECKS" + " " * 3000 + "report",
+    " " * 3000 + "report",  # leading run, matched against the section markers
+    "#" + " " * 3000 + "report",
+])
+def test_long_whitespace_runs_lint_quickly(line):
+    start = time.perf_counter()
+    shouting_words(parse_spec(line))
+    assert time.perf_counter() - start < 1  # about 1 ms; the old patterns took minutes
+
+
+def test_padded_heading_is_still_a_heading():
+    assert shouting_words(parse_spec("  PERMISSION" + " " * 200 + "TIER  ")) == []
+    assert [w for _, w in shouting_words(parse_spec("NEVER" + " " * 200 + "SEND"))] == ["NEVER"]

@@ -85,8 +85,13 @@ class Spec:
         return (strong or found or [None])[0]
 
 
+def _squeeze(line: str) -> str:
+    """Single spaces, none at the ends. The line patterns backtrack badly on long whitespace runs."""
+    return " ".join(line.split())
+
+
 def _marker(line: str, i: int) -> Marker | None:
-    m = _MARKER.match(line)
+    m = _MARKER.match(_squeeze(line))
     if not m:
         return None
     raw = m.group("name")
@@ -232,8 +237,8 @@ def shouting_words(spec: Spec, allow: frozenset[str] = frozenset()) -> list[tupl
             continue
         text = _STATUS_PHRASE.sub(" ", _MARKER_NAMES.sub(" ", _CODE_SPAN.sub(" ", line)))
         words = [t.strip("_'’‘") for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
-        if _HEADING_ONLY.match(line):
-            words = [w for w in words if w in EMPHASIS]  # section names are fine; emphasis is not
+        if _HEADING_ONLY.match(_squeeze(line)):
+            words = [w for w in words if w.replace("’", "'") in EMPHASIS]  # section names are fine; emphasis is not
         hits += [(i, w) for w in words]
     return hits
 
