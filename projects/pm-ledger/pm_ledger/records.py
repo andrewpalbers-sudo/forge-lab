@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-_AMOUNT = re.compile(r"^\d+(?:\.\d{1,2})?$")
+_AMOUNT = re.compile(r"^[0-9]{1,12}(?:\.[0-9]{1,2})?$")  # 12 digits keeps every sum inside Decimal's 28-digit precision
+_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 _MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 CENT = Decimal("0.01")
 
@@ -43,7 +44,7 @@ class Owner:
 
 
 def parse_amount(raw: str, where: str) -> Decimal:
-    """A positive amount with at most two decimals, no currency sign or thousands separator."""
+    """A positive amount with at most 12 digits and two decimals, no currency sign or thousands separator."""
     text = raw.strip()
     if not _AMOUNT.match(text) or Decimal(text) <= 0:
         raise LedgerError(f"{where}: bad amount {raw!r} (want a positive number like 1450.00)")
@@ -51,10 +52,13 @@ def parse_amount(raw: str, where: str) -> Decimal:
 
 
 def parse_date(raw: str, where: str) -> date:
+    text = raw.strip()
     try:
-        return date.fromisoformat(raw.strip())
+        if _DATE.match(text):  # fromisoformat alone also takes 20261102 and 2026-W45-1
+            return date.fromisoformat(text)
     except ValueError:
-        raise LedgerError(f"{where}: bad date {raw!r} (want YYYY-MM-DD)") from None
+        pass
+    raise LedgerError(f"{where}: bad date {raw!r} (want YYYY-MM-DD)")
 
 
 def parse_month(raw: str) -> tuple[int, int]:
@@ -75,6 +79,13 @@ def parse_rate(raw: str, where: str) -> Decimal:
 
 
 def _rows(text: str, name: str, columns: tuple[str, ...]) -> list[tuple[str, dict[str, str]]]:
+    try:
+        return _read_rows(text, name, columns)
+    except csv.Error as e:  # for example a field over the csv module's size limit
+        raise LedgerError(f"{name}: unreadable CSV ({e})") from None
+
+
+def _read_rows(text: str, name: str, columns: tuple[str, ...]) -> list[tuple[str, dict[str, str]]]:
     reader = csv.DictReader(io.StringIO(text))
     header = [h.strip().lower() for h in reader.fieldnames or []]
     missing = [c for c in columns if c not in header]

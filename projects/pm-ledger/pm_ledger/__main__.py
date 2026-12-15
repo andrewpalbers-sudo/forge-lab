@@ -1,7 +1,7 @@
 """python -m pm_ledger reconcile <bank.csv> --rent-roll <roll.csv> --owners <owners.csv> --month YYYY-MM [--json]
 
 Exit code 0 when every charge is paid and every deposit matched, 1 when something needs follow-up
-(a balance or credit on any charge, an unmatched deposit, or an out-of-month deposit naming a unit charged this month), 2 for bad input.
+(a balance or credit on any charge, an unmatched or ambiguous deposit, or an out-of-month deposit that may name a unit charged this month), 2 for bad input.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from typing import Any
 from .reconcile import Result, charge_type, owner_totals, reconcile
 from .records import LedgerError, parse_charges, parse_deposits, parse_month, parse_owners
 
-FOLLOW_UP = frozenset({"unpaid", "partial", "overpaid"})
+FOLLOW_UP = frozenset({"unpaid", "partial", "overpaid", "unmatched_deposit", "ambiguous_deposit"})
 
 
 def _money(value: Any) -> Any:
@@ -43,6 +43,8 @@ def build_report(result: Result, owners: dict, month: str) -> dict[str, Any]:
     } for s in result.charges]
     matches += [{"type": "unmatched_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount, "memo": d.memo}
                 for d in result.unmatched]
+    matches += [{"type": "ambiguous_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount, "memo": d.memo,
+                 "candidate_units": list(units)} for d, units in result.ambiguous]
     matches += [{"type": "outside_month_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount,
                  "memo": d.memo, "names_unit_this_month": names} for d, names in result.outside_month]
     return {"month": month, "matches": matches, "owners": owner_totals(result, owners)}
@@ -50,7 +52,7 @@ def build_report(result: Result, owners: dict, month: str) -> dict[str, Any]:
 
 def _needs_follow_up(report: dict[str, Any]) -> bool:
     return any(
-        m["type"] in FOLLOW_UP or m["type"] == "unmatched_deposit" or m.get("names_unit_this_month", False)
+        m["type"] in FOLLOW_UP or m.get("names_unit_this_month", False)
         or m.get("balance", 0) > 0 or m.get("credit", 0) > 0
         for m in report["matches"]
     )
@@ -59,8 +61,9 @@ def _needs_follow_up(report: dict[str, Any]) -> bool:
 def _render_text(report: dict[str, Any]) -> str:
     lines = [f"Reconciliation {report['month']}"]
     for m in report["matches"]:
-        if m["type"] in ("unmatched_deposit", "outside_month_deposit"):
-            lines.append(f"  {m['type']} {m['deposit_id']} {m['date']} {m['amount']:.2f} {m['memo']!r}")
+        if "deposit_id" in m:  # a deposit that was not applied
+            maybe = f" may name {', '.join(m['candidate_units'])}" if "candidate_units" in m else ""
+            lines.append(f"  {m['type']} {m['deposit_id']} {m['date']} {m['amount']:.2f} {m['memo']!r}{maybe}")
         else:
             lines.append(f"  {m['type']:<10} {m['charge_id']} unit {m['unit']}: charged {m['charged']:.2f}, applied {m['applied']:.2f}, "
                          f"balance {m['balance']:.2f}, credit {m['credit']:.2f} {m['deposit_ids']}")

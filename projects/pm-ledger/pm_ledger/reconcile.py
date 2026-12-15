@@ -1,8 +1,9 @@
 """Match one month's bank deposits to rent-roll charges and total each owner's statement.
 
 A deposit points at units by naming them in its memo (a whole token, case ignored, e.g.
-"ZELLE RENT 4B"). Deposits are applied in date order, then id order:
+"ZELLE RENT 4B"; see memo.py). Deposits are applied in date order, then id order:
 - naming no unit of the month's charges: unmatched_deposit;
+- a mention that may be a date, an amount, a reference or another unit: ambiguous_deposit, not applied;
 - naming one unit: applied to that unit's charge, any excess becomes the tenant's credit;
 - naming several units: split, filling each named charge's open balance in charge_id order,
   with any excess credited to the last one.
@@ -13,10 +14,10 @@ credit. Deposits dated outside the month are listed, not applied; one that names
 this month (an early or late payment) needs follow-up."""
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 
+from .memo import find_units
 from .records import CENT, Charge, Deposit, LedgerError, Owner
 
 ZERO = Decimal("0.00")
@@ -47,15 +48,12 @@ class Result:
     charges: list[ChargeState]
     allocations: list[Allocation]
     unmatched: list[Deposit]
-    outside_month: list[tuple[Deposit, bool]]  # (deposit, names a unit charged this month)
+    ambiguous: list[tuple[Deposit, tuple[str, ...]]]  # (deposit, units it might name)
+    outside_month: list[tuple[Deposit, bool]]  # (deposit, names or may name a unit charged this month)
 
 
 def in_month(day, month: tuple[int, int]) -> bool:
     return (day.year, day.month) == month
-
-
-def _unit_pattern(unit: str) -> re.Pattern[str]:
-    return re.compile(r"(?<![A-Za-z0-9])" + re.escape(unit) + r"(?![A-Za-z0-9])", re.I)
 
 
 def _charges_by_unit(charges: list[Charge]) -> dict[str, ChargeState]:
@@ -97,19 +95,28 @@ def _allocate(dep: Deposit, targets: list[ChargeState]) -> list[Allocation]:
 
 def reconcile(deposits: list[Deposit], charges: list[Charge], month: tuple[int, int]) -> Result:
     by_unit = _charges_by_unit([c for c in charges if in_month(c.due, month)])
-    patterns = {key: _unit_pattern(state.charge.unit) for key, state in by_unit.items()}
+    units = [s.charge.unit for s in by_unit.values()]
+    roll_units = [c.unit for c in charges]
+    ordered = sorted(deposits, key=lambda d: (d.day, d.deposit_id))
     allocations: list[Allocation] = []
     unmatched: list[Deposit] = []
-    outside = [(d, any(rx.search(d.memo) for rx in patterns.values()))
-               for d in sorted(deposits, key=lambda d: (d.day, d.deposit_id)) if not in_month(d.day, month)]
-    for dep in sorted((d for d in deposits if in_month(d.day, month)), key=lambda d: (d.day, d.deposit_id)):
-        targets = [by_unit[k] for k, rx in patterns.items() if rx.search(dep.memo)]
+    ambiguous: list[tuple[Deposit, tuple[str, ...]]] = []
+    outside: list[tuple[Deposit, bool]] = []
+    for dep in ordered:
+        found = find_units(dep.memo, units, roll_units)
+        if not in_month(dep.day, month):
+            outside.append((dep, bool(found.named or found.ambiguous)))
+            continue
+        if found.ambiguous:
+            ambiguous.append((dep, found.ambiguous))
+            continue
+        targets = [by_unit[u.casefold()] for u in found.named]
         targets.sort(key=lambda s: s.charge.charge_id)
         if not targets:
             unmatched.append(dep)
             continue
         allocations += _allocate(dep, targets)
-    return Result(sorted(by_unit.values(), key=lambda s: s.charge.charge_id), allocations, unmatched, outside)
+    return Result(sorted(by_unit.values(), key=lambda s: s.charge.charge_id), allocations, unmatched, ambiguous, outside)
 
 
 def charge_type(state: ChargeState) -> str:

@@ -166,6 +166,12 @@ ROLL_HEAD = "charge_id,unit,owner_id,due_date,amount\n"
     (BANK_HEAD + "D1,2026-11-02,abc,1A\n", None),
     (BANK_HEAD + "D1,2026-13-02,10.00,1A\n", None),
     (BANK_HEAD + "D1,11/02/2026,10.00,1A\n", None),
+    (BANK_HEAD + "D1,20261102,10.00,1A\n", None),
+    (BANK_HEAD + "D1,2026-W45-1,10.00,1A\n", None),
+    (BANK_HEAD + f"D1,2026-11-02,{'9' * 30},1A\n", None),
+    (BANK_HEAD + f"D1,2026-11-02,10.00,{'x' * 200_000}\n", None),
+    (f"deposit_id,date,amount,memo,{'x' * 200_000}\n", None),
+    (None, ROLL_HEAD + "C1,1A,O1,20261101,10.00\n"),
     (BANK_HEAD + "D1,2026-11-02,10.00,1A\nD1,2026-11-03,10.00,1B\n", None),
     (BANK_HEAD + "D1,2026-11-02,10.00\n", None),
     ("deposit_id,date,amount\nD1,2026-11-02,10.00\n", None),
@@ -208,3 +214,47 @@ def test_cli_bad_input_exits_2(tmp_path):
     with pytest.raises(SystemExit) as e:
         main(["reconcile", *ARGS[:-1], "2026-13"])
     assert e.value.code == 2
+
+
+@pytest.mark.parametrize("row", [f"D1,2026-11-02,{'9' * 30},1A", f"D1,2026-11-02,10.00,{'x' * 200_000}", "D1,20261102,10.00,1A"])
+def test_cli_exits_2_not_a_traceback(tmp_path, row):
+    (tmp_path / "bank.csv").write_text(BANK_HEAD + row + "\n")
+    with pytest.raises(SystemExit) as e:
+        main(["reconcile", str(tmp_path / "bank.csv"), *ARGS[1:]])
+    assert e.value.code == 2
+
+
+def test_largest_amounts_total_exactly():
+    roll = ROLL_HEAD + "".join(f"C{i},{i}A,O1,2026-11-01,999999999999.99\n" for i in range(50))
+    bank = BANK_HEAD + "".join(f"D{i},2026-11-02,999999999999.99,RENT {i}A\n" for i in range(50))
+    result, owners, _ = _load(bank, roll)
+    assert owner_totals(result, owners)[0]["collected"] == Decimal("49999999999999.50")
+
+
+def test_a_date_in_the_memo_pays_no_other_owner():
+    roll = ROLL_HEAD + "C1,2,O1,2026-11-01,100.00\nC2,4,O2,2026-11-01,100.00\nC3,11,O3,2026-11-01,100.00\n"
+    result, owners, _ = _load(BANK_HEAD + "D1,2026-11-02,150.00,RENT UNIT 4 11/2\n", roll)
+    assert {o["owner_id"]: o["collected"] for o in owner_totals(result, owners)} == {
+        "O1": Decimal("0.00"), "O2": Decimal("150.00"), "O3": Decimal("0.00")}
+
+
+def test_a_hyphenated_unit_is_not_its_prefix():
+    roll = ROLL_HEAD + "C1,10,O1,2026-11-01,100.00\nC2,10-A,O2,2026-11-01,100.00\n"
+    result, _, _ = _load(BANK_HEAD + "D1,2026-11-02,100.00,RENT 10-A\n", roll)
+    assert _types(result) == {"C1": "unpaid", "C2": "exact"}
+
+
+def test_ambiguous_deposit_is_reported_not_applied(tmp_path, capsys):
+    (tmp_path / "o.csv").write_text("owner_id,name,fee_rate\nO1,Owner One,0.1\n")
+    (tmp_path / "r.csv").write_text(ROLL_HEAD + "C1,2,O1,2026-11-01,100\n")
+    (tmp_path / "b.csv").write_text(BANK_HEAD + "D0,2026-10-31,100.00,RENT NOV 2\nD1,2026-11-03,100.00,RENT 11/2\n"
+                                    "D2,2026-11-04,100.00,UNIT 2\n")
+    args = [str(tmp_path / "b.csv"), "--rent-roll", str(tmp_path / "r.csv"), "--owners", str(tmp_path / "o.csv"), "--month", "2026-11"]
+    assert main(["reconcile", *args, "--json"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    by_id = {m["deposit_id"]: m for m in out["matches"] if "deposit_id" in m}
+    assert (by_id["D1"]["type"], by_id["D1"]["candidate_units"], by_id["D1"]["amount"]) == ("ambiguous_deposit", ["2"], "100.00")
+    assert by_id["D0"]["names_unit_this_month"] is True
+    assert out["owners"][0]["collected"] == "100.00"
+    main(["reconcile", *args])
+    assert "ambiguous_deposit D1 2026-11-03 100.00 'RENT 11/2' may name 2" in capsys.readouterr().out
