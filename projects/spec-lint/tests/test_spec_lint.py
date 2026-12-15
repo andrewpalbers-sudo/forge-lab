@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -302,14 +303,14 @@ def test_underscore_emphasis_is_still_shouting():
 
 
 def test_non_ascii_capitals_are_whole_words():
-    text = CLEAN + "\nÜBER ÉNORME\n"
+    text = CLEAN + "\nein ÜBER ÉNORME Wort\n"  # in a sentence: a line of capitals alone is a heading (F22)
     assert [w for _, w in shouting_words(parse_spec(text))] == ["ÜBER", "ÉNORME"]
 
 
 def test_fenced_code_block_is_not_shouting():
     text = CLEAN + "\n```\nRUN THIS NOW\n```\nafter the block\n"
     assert statuses(text)["L5"] == "PASS"
-    assert statuses(text + "SHOUT\n")["L5"] == "FAIL"
+    assert statuses(text + "then SHOUT\n")["L5"] == "FAIL"  # a sentence; "SHOUT" alone is a heading (F22)
 
 
 @pytest.mark.parametrize("quoted", ["'NEVER'", "‘NEVER’", '"NEVER"'])
@@ -430,3 +431,88 @@ def test_cli_missing_file_is_usage_error(tmp_path):
     with pytest.raises(SystemExit) as e:
         main([str(tmp_path / "nope.txt")])
     assert e.value.code == 2
+
+
+# --- F22: headings, placeholders and status words in real specs ------------------------------
+
+REAL = FIX / "real_layout"
+
+
+def test_real_spec_headings_placeholders_and_status_words_pass(capsys):
+    text = (REAL / "spec_headings.txt").read_text(encoding="utf-8")
+    assert word_count(text.split("## CHECKS")[0]) == 300
+    assert main([str(REAL / "spec_headings.txt"), "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert {r["id"]: r["status"] for r in out["rules"]}["L5"] == "PASS"
+
+
+def test_real_spec_with_shouting_sentences_fails_naming_both(capsys):
+    assert main([str(REAL / "spec_shouting.txt"), "--json"]) == 1
+    l5 = {r["id"]: r for r in json.loads(capsys.readouterr().out)["rules"]}["L5"]
+    assert l5["status"] == "FAIL" and "NEVER (line" in l5["detail"] and "IMPORTANT (line" in l5["detail"]
+    assert [w for _, w in shouting_words(parse_spec((REAL / "spec_shouting.txt").read_text(encoding="utf-8")))] == ["NEVER", "IMPORTANT"]
+
+
+@pytest.mark.parametrize("heading", [
+    "PURPOSE", "OUTPUT", "SOURCES", "PERMISSION TIER", "FAILURE BEHAVIOR", "EXPECTED RUNS", "LESSONS",
+    "## PERMISSION TIER", "**EXPECTED RUNS**", "LESSONS:", "3. FAILURE BEHAVIOR",
+    "FAILURE BEHAVIOR (when a source is down)", "OUTPUT (one Doc per run):",
+])
+def test_heading_only_line_is_not_shouting(heading):
+    assert statuses(CLEAN + "\n" + heading + "\n")["L5"] == "PASS"
+
+
+@pytest.mark.parametrize("line", [
+    "Name it YYYY-MM-DD - Digest - OK and log times as HH:MM PT.",
+    "Before the first run the STATUS doc says NOT STARTED.",
+    "A DRYRUN writes to the test folder; see the SPEC and CHANGELOG.",
+    "No ML or CS jargon.",
+])
+def test_placeholders_status_words_and_doc_names_are_fine(line):
+    assert statuses(CLEAN + "\n" + line + "\n")["L5"] == "PASS"
+
+
+@pytest.mark.parametrize("line, word", [
+    ("Do NOT send mail.", "NOT"),  # NOT is fine only inside NOT STARTED
+    ("The worker is NOT allowed to start.", "NOT"),
+    ("PURPOSE: you MUST reply.", "MUST"),  # a heading label followed by a sentence is a sentence
+    ("ALWAYS check the inbox first.", "ALWAYS"),
+    ("PURPOSE is to READ the inbox.", "READ"),
+])
+def test_shouting_in_a_sentence_still_fails(line, word):
+    text = CLEAN + "\n" + line + "\n"
+    only_fails(text, "L5")
+    assert f"{word} (line" in detail(text, "L5")
+
+
+@pytest.mark.parametrize("line, words", [
+    ("IMPORTANT", ["IMPORTANT"]),
+    ("NEVER SEND MAIL", ["NEVER"]),
+    ("## DO NOT DELETE", ["DO", "NOT"]),
+    ("OUTPUT (NEVER skip this)", ["NEVER"]),
+    ("CRITICAL", ["CRITICAL"]),
+    ("DON'T SEND", ["DON'T"]),
+    ("DON’T SEND", ["DON’T"]),  # curly apostrophe
+    ("MUST READ", ["MUST"]),
+    ("SHOUT", []),  # a lone capitalised word with no emphasis word is a heading (F22)
+])
+def test_emphasis_words_fail_even_on_a_heading_only_line(line, words):
+    assert [w for _, w in shouting_words(parse_spec(line + "\n"))] == words
+
+
+@pytest.mark.parametrize("line", [
+    "A" + " " * 3000 + "report",  # looks like a heading until the last word
+    "A" + "\t \u00a0" * 1000 + "report",
+    "CHECKS" + " " * 3000 + "report",
+    " " * 3000 + "report",  # leading run, matched against the section markers
+    "#" + " " * 3000 + "report",
+])
+def test_long_whitespace_runs_lint_quickly(line):
+    start = time.perf_counter()
+    shouting_words(parse_spec(line))
+    assert time.perf_counter() - start < 1  # about 1 ms; the old patterns took minutes
+
+
+def test_padded_heading_is_still_a_heading():
+    assert shouting_words(parse_spec("  PERMISSION" + " " * 200 + "TIER  ")) == []
+    assert [w for _, w in shouting_words(parse_spec("NEVER" + " " * 200 + "SEND"))] == ["NEVER"]
