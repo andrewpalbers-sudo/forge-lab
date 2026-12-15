@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from cc_grader import grade
 from cc_grader.__main__ import main
 from cc_grader.brief import parse_brief
-from cc_grader.grade import MAX_EMAIL_WORDS, title_date, word_count
+from cc_grader.grade import MAX_EMAIL_WORDS, SECTIONS, title_date, word_count
 
 FIX = Path(__file__).parent / "fixtures"
 RUN = date(2026, 12, 9)
@@ -151,13 +152,89 @@ def test_title_date_defaults_run_date_in_iso_and_long_forms():
     assert statuses(grade(CLEAN))["B6"] == "PASS"  # run date taken from the title, so B6 is graded
 
 
-def test_b2_missing_and_out_of_order_sections():
-    missing = CLEAN.replace("## Calendar", "## Agenda")
-    assert statuses(grade(missing, RUN))["B2"] == "FAIL"
-    swapped = CLEAN.replace("## Markets", "## TMP").replace("## Workers", "## Markets").replace("## TMP", "## Workers")
-    report = grade(swapped, RUN)
-    assert statuses(report)["B2"] == "FAIL"
-    assert "Workers > Markets" in next(c.detail for c in report.checks if c.id == "B2")
+def b2(text: str, run: date | None = REAL_RUN):
+    return next(c for c in grade(text, run).checks if c.id == "B2")
+
+
+@pytest.mark.parametrize("name, run, status, named", [
+    ("mon_ok.txt", "2027-03-01", "PASS", []),
+    ("sat_no_markets.txt", "2027-03-06", "PASS", []),
+    ("email_unnumbered.txt", "2027-03-01", "PASS", []),
+    ("mon_missing_markets.txt", "2027-03-01", "FAIL", ["missing", "MARKETS"]),
+    ("swapped_order.txt", "2027-03-01", "FAIL", ["out of order", "TODAY comes after REPLIES NEEDED"]),
+])
+def test_b2_on_real_layout_fixtures(capsys, name, run, status, named):
+    main([str(REAL.with_name(name)), "--run-date", run, "--json"])
+    check = next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["id"] == "B2")
+    assert check["status"] == status and all(n in check["detail"] for n in named), check["detail"]
+
+
+MON_OK = REAL.read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.parametrize("section", SECTIONS)
+def test_b2_names_each_missing_section(section):
+    text = "\n".join(l for l in MON_OK.splitlines() if section not in l)
+    result = b2(text)
+    assert result.status == "FAIL" and result.detail == f"missing sections: {section}"
+
+
+@pytest.mark.parametrize("run, status", [
+    (date(2027, 3, 5), "FAIL"),  # Friday
+    (date(2027, 3, 6), "PASS"),  # Saturday
+    (date(2027, 3, 7), "PASS"),  # Sunday
+])
+def test_b2_markets_required_on_weekdays_of_the_run_date(run, status):
+    text = REAL.with_name("sat_no_markets.txt").read_text(encoding="utf-8")
+    assert b2(text, run).status == status  # the run date decides, not the title
+
+
+def test_b2_weekend_markets_are_optional_but_must_be_in_order():
+    saturday = date(2027, 3, 6)
+    assert b2(MON_OK, saturday).status == "PASS"
+    late = MON_OK.replace("6. MARKETS", "6. TMP").replace("7. FLAGS", "7. MARKETS").replace("6. TMP", "6. FLAGS")
+    result = b2(late, saturday)
+    assert result.status == "FAIL" and "MARKETS comes after FLAGS" in result.detail
+
+
+def test_b2_without_any_run_date():
+    undated = MON_OK.replace("Mon Mar 1, 2027", "soon")
+    assert b2(undated, None).status == "PASS"  # every section is there, so the weekday doesn't matter
+    no_markets = undated.replace("6. MARKETS", "6. PRICES")
+    assert b2(no_markets, None).status == "SKIP"
+    assert b2(no_markets.replace("7. FLAGS", "7. NOTES"), None).detail == "missing sections: FLAGS"
+
+
+@pytest.mark.parametrize("heading", [
+    "2. WORKERS", "WORKERS", "workers", "2) Workers", "## Workers", "## 2. Workers (two due)", "WORKERS:",
+    "  2.   WORKERS   (due since last brief)  ",
+])
+def test_b2_heading_styles(heading):
+    assert b2(MON_OK.replace("2. WORKERS (due since last brief)", heading)).status == "PASS"
+
+
+@pytest.mark.parametrize("line", ["WORKERS are fine", "- WORKERS", "The WORKERS", "WORKERS (two due) look fine", "CO-WORKERS"])
+def test_b2_a_sentence_or_bullet_is_not_a_heading(line):
+    assert "WORKERS" in b2(MON_OK.replace("2. WORKERS (due since last brief)", line)).detail
+    assert b2(MON_OK.replace("- None.", line)).status == "PASS"  # nor is it a repeated section
+
+
+def test_b2_repeated_section_fails_and_other_headings_are_ignored():
+    result = b2(MON_OK.replace("- None.", "- None.\n\n8. TODAY\n- More"))
+    assert result.status == "FAIL" and "TODAY appears 2 times" in result.detail
+    assert b2(MON_OK.replace("4. REPLIES", "CALENDAR\n- 10:00 Study group\n\n4. REPLIES")).status == "PASS"
+
+
+def test_b2_reads_only_the_email_part_and_lints_long_space_runs_quickly():
+    assert b2(MON_OK + "\n--- end of email ---\nTODAY\n").status == "PASS"
+    start = time.perf_counter()
+    b2(MON_OK + "\nTODAY" + " " * 20000 + "x")
+    assert time.perf_counter() - start < 1
+
+
+def test_b7_allows_the_required_drill_section_but_not_an_outline_heading():
+    assert statuses(grade(MON_OK, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
+    assert statuses(grade(CLEAN.replace("## Drill\nToday", "## Drill answer outline\nToday"), RUN))["B7"] == "FAIL"
 
 
 def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():
