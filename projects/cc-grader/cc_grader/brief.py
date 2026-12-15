@@ -46,8 +46,13 @@ def _sections(lines: list[str]) -> tuple[dict[str, list[str]], list[str]]:
     return sections, order
 
 
+def normalize(text: str) -> str:
+    """Drop a UTF-8 byte-order mark and turn CRLF (or lone CR) line ends into LF, as Docs exports use them."""
+    return text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
 def parse_brief(text: str) -> Brief:
-    lines = text.replace("\r\n", "\n").split("\n")
+    lines = normalize(text).split("\n")
     email, rest = _split_email(lines)
     first = next((i for i, l in enumerate(email) if l.strip()), None)
     title = email[first].strip() if first is not None else ""
