@@ -234,7 +234,8 @@ def test_b2_reads_only_the_email_part_and_lints_long_space_runs_quickly():
 
 def test_b7_allows_the_required_drill_section_but_not_an_outline_heading():
     assert statuses(grade(MON_OK, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
-    assert statuses(grade(CLEAN.replace("## Drill\nToday", "## Drill answer outline\nToday"), RUN))["B7"] == "FAIL"
+    for heading in ("## Drill answer outline", "## Drill (outline)", "## Drill answers"):
+        assert statuses(grade(CLEAN.replace("## Drill\nToday", heading + "\nToday"), RUN))["B7"] == "FAIL"
 
 
 def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():

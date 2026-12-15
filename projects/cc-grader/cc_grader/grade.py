@@ -189,7 +189,8 @@ def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, dat
 
 
 def check_drill(brief: Brief) -> CheckResult:
-    hits = [h for h in brief.section_order if "drill" in h.lower() and not section_names([h])]  # DRILL itself is required
+    hits = [h for h in brief.section_order if "drill" in h.lower()
+            and ("outline" in h.lower() or not section_names([h]))]  # DRILL itself is required (B2)
     hits += [l.strip() for l in brief.email_lines if re.match(r"^\s*(?:[-*]\s*)?drill outline\b", l, re.I)]
     if hits:
         return CheckResult("B7", "FAIL", f"drill outline in the email part: {hits[0]!r}")
