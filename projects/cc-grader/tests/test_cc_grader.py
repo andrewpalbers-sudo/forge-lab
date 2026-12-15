@@ -10,7 +10,7 @@ import pytest
 from cc_grader import grade
 from cc_grader.__main__ import main
 from cc_grader.brief import parse_brief
-from cc_grader.grade import MAX_EMAIL_WORDS, title_date, word_count
+from cc_grader.grade import MAX_EMAIL_WORDS, first_run_in_text, title_date, word_count
 
 FIX = Path(__file__).parent / "fixtures"
 RUN = date(2026, 12, 9)
@@ -208,10 +208,95 @@ def test_cli_bad_input_exits_2(tmp_path, capsys):
 
 def test_b6_uses_first_runs_mapping_and_skips_without_run_date():
     text = CLEAN.replace("- Weekly Review: NOT STARTED (first run 2026-12-13)", "- Weekly Review: FAILED")
-    assert statuses(grade(text, RUN))["B6"] == "PASS"  # no first-run date known
+    unknown = next(c for c in grade(text, RUN).checks if c.id == "B6")
+    assert unknown.status == "SKIP" and "Weekly Review" in unknown.detail  # no first-run date known
     assert statuses(grade(text, RUN, {"Weekly Review": date(2026, 12, 13)}))["B6"] == "FAIL"
     undated = text.replace("Wednesday, December 9, 2026", "soon")
     assert statuses(grade(undated, None))["B6"] == "SKIP"
+
+
+def b6(workers: str, first_runs: dict[str, date] | None = None, run: date = REAL_RUN, heading: str = "2. WORKERS (due since last brief)"):
+    text = f"Morning Brief - Mon Mar 1, 2027\n\n{heading}\n{workers}\n\n3. TODAY\n- Nothing: FAILED\n\nSelf-check: 9/9\n"
+    return next(c for c in grade(text, run, first_runs).checks if c.id == "B6")
+
+
+FAILED_FILE = REAL.with_name("failed_before_first_run.txt")
+FIRST_RUNS = REAL.with_name("first_runs.json")
+
+
+def _cli_b6(capsys, *argv: str) -> dict:
+    main([*argv, "--json"])
+    return next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["id"] == "B6")
+
+
+def test_b6_real_layout_needs_first_runs_to_fail(capsys):
+    args = [str(FAILED_FILE), "--run-date", "2027-03-01"]
+    with_dates = _cli_b6(capsys, *args, "--first-runs", str(FIRST_RUNS))
+    assert with_dates["status"] == "FAIL"
+    assert "AI Edge" in with_dates["detail"] and "Side-Income Finder" in with_dates["detail"]
+    assert "Inbox Sweeper" not in with_dates["detail"] and "Weekly Review" not in with_dates["detail"]
+    without = _cli_b6(capsys, *args)
+    assert without["status"] == "SKIP"
+    assert all(n in without["detail"] for n in ("AI Edge", "Side-Income Finder", "Inbox Sweeper"))
+
+
+def test_b6_passes_on_mon_ok(capsys):
+    assert _cli_b6(capsys, str(REAL), "--run-date", "2027-03-01")["status"] == "PASS"
+
+
+@pytest.mark.parametrize("line, expected", [
+    # the four line shapes, as written and with the status a bad brief would give
+    ("- AI Edge: NOT STARTED (first run Sat Mar 6, 2027).", "PASS"),
+    ("- AI Edge: FAILED (first run Sat Mar 6, 2027).", "FAIL"),
+    ("AI Edge (first run Sat Mar 6): NOT STARTED.", "PASS"),
+    ("AI Edge (first run Sat Mar 6): FAILED.", "FAIL"),
+    ("- AI Edge (run day Sat Feb 27): FAILED. No file in the folder.", "SKIP"),  # a run day is not a first run
+    ("AI Edge: NOT STARTED (first run today, 10:53 AM)", "PASS"),
+    ("AI Edge: FAILED (first run today, 10:53 AM)", "PASS"),  # today is the run date, so not before it
+    ("AI Edge (first run today, 10:53 AM): FAILED", "PASS"),
+    # dates
+    ("AI Edge: FAILED (first run 2027-03-06)", "FAIL"),
+    ("AI Edge: FAILED (first run 2027-03-01)", "PASS"),
+    ("AI Edge: FAILED (first run Sat Feb 27)", "PASS"),
+    ("AI Edge: FAILED (first run Saturday, March 6, 2027)", "FAIL"),
+    ("AI Edge: FAILED (first run Feb 30)", "FAIL"),  # impossible date
+    ("AI Edge: FAILED (first run TBD)", "SKIP"),
+    ("AI Edge: FAILED NO FILE", "SKIP"),
+    ("- AI Edge: failed (first run Mar 6)", "SKIP"),  # the status word is upper case
+    ("- AI Edge: **Failed**", "SKIP"),
+    ("AI Edge - FAILED", "SKIP"),  # unreadable line, never PASS
+    ("AI Edge: OK (yesterday it FAILED)", "PASS"),
+])
+def test_b6_worker_line_shapes(line, expected):
+    result = b6(line)
+    assert result.status == expected, result.detail
+    assert expected == "PASS" or "AI Edge" in result.detail
+
+
+def test_b6_first_runs_file_wins_over_text():
+    line = "- AI Edge: FAILED (first run 2027-02-01)"
+    assert b6(line).status == "PASS"
+    assert b6(line, {"ai edge": date(2027, 3, 6)}).status == "FAIL"
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", {"AI Edge": date(2027, 2, 1)}).status == "PASS"
+
+
+def test_b6_early_worker_fails_even_when_another_is_unknown():
+    result = b6("- AI Edge: FAILED (first run 2027-03-06)\n- Weekly Review: FAILED")
+    assert result.status == "FAIL" and "AI Edge" in result.detail and "Weekly Review" in result.detail
+
+
+@pytest.mark.parametrize("heading", ["WORKERS", "## Workers", "2. WORKERS", "Workers (due since last brief)"])
+def test_b6_finds_workers_under_each_heading_style(heading):
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", heading=heading).status == "FAIL"
+
+
+def test_b6_without_a_workers_section_is_skip():
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", heading="2. HELPERS").status == "SKIP"
+
+
+def test_first_run_without_a_year_takes_the_nearest_one():
+    assert first_run_in_text("(first run Sat Jan 2)", date(2026, 12, 30)) == date(2027, 1, 2)
+    assert first_run_in_text("(first run Wed Dec 30)", date(2027, 1, 2)) == date(2026, 12, 30)
 
 
 def test_b7_drill_outline_in_email_part_fails():
