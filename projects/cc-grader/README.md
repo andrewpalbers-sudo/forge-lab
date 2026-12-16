@@ -7,10 +7,12 @@ cd projects/cc-grader
 pip install -r requirements.txt
 python -m cc_grader tests/fixtures/over_length.txt --run-date 2026-12-09 --json
 python -m cc_grader tests/fixtures/real_layout/mon_ok.txt --doc-name "2027-03-01 - Morning Brief - OK"
+python -m cc_grader tests/fixtures/real_layout/failed_before_first_run.txt --run-date 2027-03-01 \
+    --first-runs tests/fixtures/real_layout/first_runs.json
 python -m pytest -q          # or, from the repo root: pytest projects/cc-grader -q
 ```
 
-Exit code 0 when every graded check passes and the self-check agrees, 1 when not, 2 for bad input (missing file, unreadable `--first-runs`). `--run-date` defaults to the date in the title (`Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)`: a trailing note in parentheses is ignored). `--doc-name` is the Google Doc's name; without it B1 is SKIP. A UTF-8 byte-order mark and CRLF line ends, as Docs exports have them, are stripped before parsing. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates for workers whose line doesn't carry `(first run YYYY-MM-DD)`.
+Exit code 0 when every graded check passes and the self-check agrees, 1 when not, 2 for bad input (missing file, unreadable `--first-runs`). `--run-date` defaults to the date in the title (`Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)`: a trailing note in parentheses is ignored). `--doc-name` is the Google Doc's name; without it B1 is SKIP. A UTF-8 byte-order mark and CRLF line ends, as Docs exports have them, are stripped before parsing. `--first-runs workers.json` (`{"Weekly Review": "2026-12-13"}`) supplies first-run dates, matched by worker name ignoring case, and wins over a date in the line.
 
 ## Checks
 
@@ -20,7 +22,7 @@ Exit code 0 when every graded check passes and the self-check agrees, 1 when not
 | B2 | Sections VERDICT, WORKERS, TODAY, REPLIES NEEDED, DRILL, MARKETS, FLAGS appear once each in that order in the email part. A heading is `2. WORKERS (due since last brief)`, `WORKERS` or `## Workers`, in any case. MARKETS is optional when the run date is a Saturday or Sunday; SKIP when it is absent and there is no run date. Other headings are ignored |
 | B3 | Email-bound text is fewer than 450 words (a word is a token with a letter or digit; `-` and `##` markers don't count) |
 | B5 | Every market bullet has `source: ...` and a time (`07:05`), or says `UNAVAILABLE` |
-| B6 | No worker bullet `- Name: FAILED` before that worker's first run date |
+| B6 | No worker line says `FAILED` before that worker's first run date. Lines look like `- Name: STATUS (first run DATE)` or `Name (first run DATE): STATUS`, with or without a bullet; DATE is `2027-03-06`, `Sat Mar 6, 2027`, `Sat Mar 6` (nearest year) or `today` (the run date). A `run day` is not a first run. SKIP, naming the worker, when a FAILED worker has no first-run date, and SKIP when there is no WORKERS section (`## Workers`, `2. WORKERS (...)` or `WORKERS`) |
 | B7 | No drill outline (a `##` heading with "Drill" other than the DRILL section itself, or a line starting "Drill outline") in the email part |
 | B8 | The email part ends with `Self-check:`, `Read:`, `Friction:` lines, in that order |
 

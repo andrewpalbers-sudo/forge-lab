@@ -6,7 +6,7 @@ B2  these sections appear once each, in order: VERDICT, WORKERS, TODAY, REPLIES 
     (required Monday to Friday, optional at the weekend), FLAGS; other headings are ignored
 B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
-B6  no worker is marked FAILED before its first run date
+B6  no worker is marked FAILED before its first run date; SKIP when a FAILED worker has no known first run
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
 B8  the email ends with the closing lines Self-check:, Read:, Friction: in that order
 Then the brief's own "Self-check:" claim is compared with the graded results.
@@ -17,7 +17,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 
-from .brief import Brief, parse_brief
+from .brief import Brief, parse_brief, section_body
 
 SECTIONS = ("VERDICT", "WORKERS", "TODAY", "REPLIES NEEDED", "DRILL", "MARKETS", "FLAGS")
 WEEKDAY_SECTION = "MARKETS"  # required Monday to Friday only
@@ -28,8 +28,13 @@ DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>
 _STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]*)")  # empty word: a bare "Status:" line
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 _SOURCE = re.compile(r"\bsource:\s*\S", re.I)
-_WORKER = re.compile(r"^\s*[-*]\s*(?P<name>[^:]+):\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
-_FIRST_RUN = re.compile(r"first run\s+(\d{4}-\d{2}-\d{2})", re.I)
+# "- Name: STATUS tail" or "Name (note): STATUS tail"; the bullet is optional
+_WORKER = re.compile(r"^(?:[-*•]\s+)?(?P<name>[^:()]+?)\s*(?P<note>\([^()]*\))?\s*:\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FIRST_RUN = re.compile(
+    r"\bfirst run:?\s+(?:(?P<today>today)\b|(?P<iso>\d{4}-\d{2}-\d{2})\b"
+    r"|(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,?\s+)?(?P<month>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)\.?"
+    r"\s+(?P<day>\d{1,2})\b(?:,?\s+(?P<year>\d{4})\b)?)", re.I)
 _CLAIM = re.compile(r"Self-check:\s*(\d+)\s*/\s*(\d+)", re.I)
 _CLAIMED_FAIL = re.compile(r"\b(B\d+)\s*(?::\s*)?FAIL", re.I)  # "B3 FAIL", "B3: FAILED"
 
@@ -162,29 +167,69 @@ def check_markets(brief: Brief) -> CheckResult:
     return CheckResult("B5", "PASS", f"{len(lines)} market lines sourced or UNAVAILABLE")
 
 
-def _first_run(tail: str, name: str, first_runs: dict[str, date]) -> date | None:
-    """Raises ValueError for an impossible date such as 2026-13-45."""
-    m = _FIRST_RUN.search(tail)
-    return date.fromisoformat(m.group(1)) if m else first_runs.get(name)
+def _nearest_year(month: int, day: int, run_date: date) -> date:
+    """The date closest to the run date, for "Sat Mar 6" with no year. ValueError when no such date exists."""
+    options = []
+    for year in (run_date.year - 1, run_date.year, run_date.year + 1):
+        try:
+            options.append(date(year, month, day))
+        except ValueError:  # Feb 29 outside a leap year, or an impossible day
+            continue
+    if not options:
+        raise ValueError(f"no such date: month {month}, day {day}")
+    return min(options, key=lambda d: abs((d - run_date).days))
+
+
+def first_run_in_text(text: str, run_date: date) -> date | None:
+    """The date after "first run": ISO, "Sat Mar 6, 2027", "Sat Mar 6" or "today" (the run date).
+
+    None when the text gives no date; ValueError for an impossible one such as 2026-13-45."""
+    m = _FIRST_RUN.search(text)
+    if not m:
+        return None
+    if m["today"]:
+        return run_date
+    if m["iso"]:
+        return date.fromisoformat(m["iso"])
+    month = _MONTHS.index(m["month"][:3].lower()) + 1
+    if m["year"]:
+        return date(int(m["year"]), month, int(m["day"]))
+    return _nearest_year(month, int(m["day"]), run_date)
 
 
 def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, date]) -> CheckResult:
     if run_date is None:
         return CheckResult("B6", "SKIP", "no run date (give --run-date or date the title)")
-    early = []
-    for line in _bullets(brief.sections.get("Workers", [])):
+    lines = section_body(brief.email_lines, "Workers")
+    if lines is None:
+        return CheckResult("B6", "SKIP", "no WORKERS section found")
+    known = {name.strip().casefold(): d for name, d in first_runs.items()}
+    early, unreadable, unknown = [], [], []
+    for line in lines:
         m = _WORKER.match(line)
-        if not m or m.group("status") != "FAILED":
+        if not m:
+            if re.search(r"\bFAILED\b|:\W*(?i:failed)\b", line):
+                unknown.append(repr(line[:60]))  # a failure this parser can't read must not pass
             continue
-        name = m.group("name").strip()
+        if not re.match(r"FAILED\b", m["status"]):
+            continue
+        name = m["name"].strip()
         try:
-            start = _first_run(m.group("tail"), name, first_runs)
+            start = known.get(name.casefold()) or first_run_in_text(f"{m['note'] or ''} {m['tail']}", run_date)
         except ValueError:
-            return CheckResult("B6", "FAIL", f"unreadable first run date for {name}")
-        if start and start > run_date:
+            unreadable.append(name)
+            continue
+        if start is None:
+            unknown.append(name)
+        elif start > run_date:
             early.append(f"{name} (first run {start})")
-    if early:
-        return CheckResult("B6", "FAIL", f"marked FAILED before first run: {', '.join(early)}")
+    problems = [f"marked FAILED before first run: {', '.join(early)}"] if early else []
+    problems += [f"unreadable first run date for {', '.join(unreadable)}"] if unreadable else []
+    no_date = f"FAILED with no first-run date (give --first-runs): {', '.join(unknown)}"
+    if problems:
+        return CheckResult("B6", "FAIL", "; ".join(problems + ([no_date] if unknown else [])))
+    if unknown:
+        return CheckResult("B6", "SKIP", no_date)
     return CheckResult("B6", "PASS", "no worker marked FAILED before its first run")
 
 
