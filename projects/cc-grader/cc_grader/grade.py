@@ -2,7 +2,8 @@
 
 B1  the Doc name (--doc-name) is "YYYY-MM-DD - Morning Brief - OK|FAILED", its date is the run date, and a
     "Status:" line, when present, says the same word; SKIP when no Doc name is given
-B2  required sections appear in order: Today, Calendar, Markets, Workers
+B2  these sections appear once each, in order: VERDICT, WORKERS, TODAY, REPLIES NEEDED, DRILL, MARKETS
+    (required Monday to Friday, optional at the weekend), FLAGS; other headings are ignored
 B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
 B6  no worker is marked FAILED before its first run date
@@ -18,7 +19,8 @@ from datetime import date, datetime
 
 from .brief import Brief, parse_brief
 
-SECTIONS = ("Today", "Calendar", "Markets", "Workers")
+SECTIONS = ("VERDICT", "WORKERS", "TODAY", "REPLIES NEEDED", "DRILL", "MARKETS", "FLAGS")
+WEEKDAY_SECTION = "MARKETS"  # required Monday to Friday only
 MAX_EMAIL_WORDS = 450
 CLOSING = ("Self-check:", "Read:", "Friction:")
 _TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
@@ -104,14 +106,39 @@ def check_doc_name(brief: Brief, doc_name: str | None, run_date: date | None) ->
     return CheckResult("B1", "PASS", f"Doc name dated {d}, {word}" + ("" if status is None else ", matches Status: line"))
 
 
-def check_sections(brief: Brief) -> CheckResult:
-    missing = [s for s in SECTIONS if s not in brief.section_order]
-    if missing:
-        return CheckResult("B2", "FAIL", f"missing sections: {', '.join(missing)}")
-    found = [s for s in brief.section_order if s in SECTIONS]
-    if found != list(SECTIONS):
-        return CheckResult("B2", "FAIL", f"order is {' > '.join(found)}; expected {' > '.join(SECTIONS)}")
-    return CheckResult("B2", "PASS", "sections in order")
+# "2. WORKERS (due since last brief)", "WORKERS" or "## Workers"; matched on a line with single spaces
+_SECTION_LINE = re.compile(
+    r"(?:#{1,6} )?(?:\d+[.)] ?)?(?P<name>" + "|".join(SECTIONS) + r") ?(?:\([^()]*\))? ?:?", re.I)
+
+
+def section_names(lines: list[str]) -> list[str]:
+    """The SECTIONS names used as headings, in the order they appear, repeats included."""
+    matches = (_SECTION_LINE.fullmatch(" ".join(line.split())) for line in lines)
+    return [m["name"].upper() for m in matches if m]
+
+
+def _order_problems(found: list[str]) -> list[str]:
+    """Repeated sections, and each section that follows one it should come before."""
+    problems = [f"{name} appears {found.count(name)} times" for name in SECTIONS if found.count(name) > 1]
+    for before, after in zip(found, found[1:]):
+        if SECTIONS.index(after) < SECTIONS.index(before):
+            problems.append(f"out of order: {after} comes after {before}")
+    return problems
+
+
+def check_sections(brief: Brief, run_date: date | None) -> CheckResult:
+    found = section_names(brief.email_lines)
+    missing = [s for s in SECTIONS if s not in found]
+    no_markets = WEEKDAY_SECTION in missing
+    if no_markets and (run_date is None or run_date.weekday() >= 5):
+        missing.remove(WEEKDAY_SECTION)
+    problems = [f"missing sections: {', '.join(missing)}"] if missing else []
+    problems += _order_problems(found)
+    if problems:
+        return CheckResult("B2", "FAIL", "; ".join(problems))
+    if no_markets and run_date is None:
+        return CheckResult("B2", "SKIP", f"no {WEEKDAY_SECTION} section and no run date to tell whether it is required")
+    return CheckResult("B2", "PASS", "sections in order" + (f" (no {WEEKDAY_SECTION}: weekend)" if no_markets else ""))
 
 
 def word_count(text: str) -> int:
@@ -162,7 +189,8 @@ def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, dat
 
 
 def check_drill(brief: Brief) -> CheckResult:
-    hits = [h for h in brief.section_order if "drill" in h.lower()]
+    hits = [h for h in brief.section_order if "drill" in h.lower()
+            and ("outline" in h.lower() or not section_names([h]))]  # DRILL itself is required (B2)
     hits += [l.strip() for l in brief.email_lines if re.match(r"^\s*(?:[-*]\s*)?drill outline\b", l, re.I)]
     if hits:
         return CheckResult("B7", "FAIL", f"drill outline in the email part: {hits[0]!r}")
@@ -214,7 +242,7 @@ def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] |
     run_date = run_date or title_date(brief)
     checks = [
         check_doc_name(brief, doc_name, run_date),
-        check_sections(brief),
+        check_sections(brief, run_date),
         check_length(brief),
         check_markets(brief),
         check_workers(brief, run_date, first_runs or {}),

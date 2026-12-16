@@ -4,7 +4,8 @@ L1  words above the CHECKS heading: at most 450 (a word is a token with a letter
 L2  5 to 9 checks under CHECKS, numbered 1..n, all sharing one letter prefix (W1, W2, ...)
 L3  a COSTLY MISTAKE line that names at least one check ID, and only IDs that exist
 L4  a SELF-CHECK section with at least one non-empty line in it
-L5  no all-caps shouting words outside check IDs, section markers, code and known acronyms
+L5  no all-caps shouting words outside check IDs, section markers, code, known acronyms and status
+    phrases; a line made only of capitalised words (a heading) is exempt except for EMPHASIS words
 
 The text format (headings, check-line shape) is a synthetic stand-in: change the constants below
 if the real specs differ.
@@ -22,7 +23,14 @@ ACRONYMS = frozenset({
     "MT", "MST", "MDT", "UK", "US", "USD", "OK", "CLI", "SQL", "FAQ",
     "PASS", "FAIL", "FAILED", "UNAVAILABLE",  # status words in self-check and report formats
     "README", "RULES", "GOALS",  # file and Command Center doc names
+    "SPEC", "STATUS", "CHANGELOG",  # worker doc names
+    "YYYY", "MM", "DD", "HH",  # date and time placeholders (YYYY-MM-DD, HH:MM)
+    "DRYRUN",  # status word
+    "ML", "CS",
 })
+STATUS_PHRASES = ("NOT STARTED",)  # multi-word status words; "NOT" alone is still shouting
+# Emphasis that fails even on a heading-only line, e.g. a line "IMPORTANT" or "NEVER SEND MAIL".
+EMPHASIS = frozenset({"NEVER", "MUST", "IMPORTANT", "ALWAYS", "CRITICAL", "DO", "NOT", "DON'T"})
 REFERENCE_PREFIXES = frozenset({"R"})  # rule references like R14, never check IDs
 CHECKS, SELF_CHECK, COSTLY = "CHECKS", "SELF-CHECK", "COSTLY MISTAKE"
 
@@ -41,6 +49,14 @@ _CODE_SPAN = re.compile(r"`[^`]*`")
 _TOKEN = re.compile(r"[\w'’‘]+(?:\.\w+)*")  # "TASK.md" stays one token
 _SHOUT = re.compile(r"[^\W\d_]{2,}(?:['’][^\W\d_]+)?")
 _MARKER_NAMES = re.compile(r"\b(?:SELF[- ]CHECK|COSTLY MISTAKES?|CHECKS)\b")
+_STATUS_PHRASE = re.compile(r"\b(?:" + "|".join(re.escape(p) for p in STATUS_PHRASES) + r")\b")
+_CAPS_WORD = r"[^\W\d_a-z][^\Wa-z]*(?:['’][^\Wa-z]+)?(?:[-/&][^\Wa-z]+)*"
+# A heading: optional '#'s, bold and "2." numbering, one or more all-caps words, an optional
+# trailing "(note)" in any case, and an optional colon.
+_HEADING_ONLY = re.compile(
+    r"^\s*#{0,6}\s*(?:[*_]{2})?\s*(?:\d+[.)]\s*)?" + _CAPS_WORD + r"(?:\s+" + _CAPS_WORD + r")*"
+    r"\s*(?:[*_]{2})?\s*(?:\([^()]*\))?\s*:?\s*(?:[*_]{2})?\s*$"
+)
 
 
 @dataclass
@@ -69,8 +85,13 @@ class Spec:
         return (strong or found or [None])[0]
 
 
+def _squeeze(line: str) -> str:
+    """Single spaces, none at the ends. The line patterns backtrack badly on long whitespace runs."""
+    return " ".join(line.split())
+
+
 def _marker(line: str, i: int) -> Marker | None:
-    m = _MARKER.match(line)
+    m = _MARKER.match(_squeeze(line))
     if not m:
         return None
     raw = m.group("name")
@@ -214,8 +235,11 @@ def shouting_words(spec: Spec, allow: frozenset[str] = frozenset()) -> list[tupl
     for i, line in enumerate(spec.lines, start=1):
         if i - 1 in code:
             continue
-        text = _MARKER_NAMES.sub(" ", _CODE_SPAN.sub(" ", line))
-        hits += [(i, t.strip("_'’‘")) for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
+        text = _STATUS_PHRASE.sub(" ", _MARKER_NAMES.sub(" ", _CODE_SPAN.sub(" ", line)))
+        words = [t.strip("_'’‘") for t in _TOKEN.findall(text) if _is_shouting(t, ok)]
+        if _HEADING_ONLY.match(_squeeze(line)):
+            words = [w for w in words if w.replace("’", "'") in EMPHASIS]  # section names are fine; emphasis is not
+        hits += [(i, w) for w in words]
     return hits
 
 

@@ -17,11 +17,11 @@ Exit code 0 when every graded check passes and the self-check agrees, 1 when not
 | ID | Check |
 |---|---|
 | B1 | `--doc-name` is exactly `YYYY-MM-DD - Morning Brief - OK` or `... - FAILED`, its date is the run date, and a `Status:` line, when present, starts with the same word. SKIP without `--doc-name` or without a run date |
-| B2 | Sections `## Today`, `## Calendar`, `## Markets`, `## Workers` appear in that order |
+| B2 | Sections VERDICT, WORKERS, TODAY, REPLIES NEEDED, DRILL, MARKETS, FLAGS appear once each in that order in the email part. A heading is `2. WORKERS (due since last brief)`, `WORKERS` or `## Workers`, in any case. MARKETS is optional when the run date is a Saturday or Sunday; SKIP when it is absent and there is no run date. Other headings are ignored |
 | B3 | Email-bound text is fewer than 450 words (a word is a token with a letter or digit; `-` and `##` markers don't count) |
 | B5 | Every market bullet has `source: ...` and a time (`07:05`), or says `UNAVAILABLE` |
 | B6 | No worker bullet `- Name: FAILED` before that worker's first run date |
-| B7 | No drill outline (a heading with "Drill" or a line starting "Drill outline") in the email part |
+| B7 | No drill outline (a `##` heading with "Drill" other than the DRILL section itself, or a line starting "Drill outline") in the email part |
 | B8 | The email part ends with `Self-check:`, `Read:`, `Friction:` lines, in that order |
 
 B4 and B9 need judgment and are not graded. The email part is everything before a line `--- end of email ---` (the whole text if there is none).
