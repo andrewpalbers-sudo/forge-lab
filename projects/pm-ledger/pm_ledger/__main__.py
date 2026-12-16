@@ -17,6 +17,8 @@ from .records import LedgerError, parse_charges, parse_deposits, parse_month, pa
 
 FOLLOW_UP = frozenset({"unpaid", "partial", "overpaid", "unmatched_deposit", "ambiguous_deposit"})
 
+HELD_TEXT = {"memo": "may name", "split": "owners' shares unknown for"}
+
 
 def _money(value: Any) -> Any:
     if isinstance(value, Decimal):
@@ -43,8 +45,9 @@ def build_report(result: Result, owners: dict, month: str) -> dict[str, Any]:
     } for s in result.charges]
     matches += [{"type": "unmatched_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount, "memo": d.memo}
                 for d in result.unmatched]
-    matches += [{"type": "ambiguous_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount, "memo": d.memo,
-                 "candidate_units": list(units)} for d, units in result.ambiguous]
+    matches += [{"type": "ambiguous_deposit", "deposit_id": h.deposit.deposit_id, "date": h.deposit.day.isoformat(),
+                 "amount": h.deposit.amount, "memo": h.deposit.memo, "candidate_units": list(h.units), "reason": h.reason}
+                for h in result.ambiguous]
     matches += [{"type": "outside_month_deposit", "deposit_id": d.deposit_id, "date": d.day.isoformat(), "amount": d.amount,
                  "memo": d.memo, "names_unit_this_month": names} for d, names in result.outside_month]
     return {"month": month, "matches": matches, "owners": owner_totals(result, owners)}
@@ -62,7 +65,7 @@ def _render_text(report: dict[str, Any]) -> str:
     lines = [f"Reconciliation {report['month']}"]
     for m in report["matches"]:
         if "deposit_id" in m:  # a deposit that was not applied
-            maybe = f" may name {', '.join(m['candidate_units'])}" if "candidate_units" in m else ""
+            maybe = f" {HELD_TEXT[m['reason']]} {', '.join(m['candidate_units'])}" if "reason" in m else ""
             lines.append(f"  {m['type']} {m['deposit_id']} {m['date']} {m['amount']:.2f} {m['memo']!r}{maybe}")
         else:
             lines.append(f"  {m['type']:<10} {m['charge_id']} unit {m['unit']}: charged {m['charged']:.2f}, applied {m['applied']:.2f}, "

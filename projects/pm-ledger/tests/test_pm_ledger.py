@@ -1,3 +1,4 @@
+import csv
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -32,15 +33,19 @@ def test_each_match_type_on_the_fixture(run):
     result, _, _ = run
     assert _types(result) == {
         "C01": "exact", "C02": "partial", "C03": "split", "C04": "split", "C05": "multiple",
-        "C06": "unpaid", "C07": "exact", "C08": "overpaid", "C09": "split", "C10": "split",
+        "C06": "unpaid", "C07": "exact", "C08": "overpaid", "C09": "unpaid", "C10": "unpaid",
+        "C11": "split", "C12": "split",
     }
     assert [d.deposit_id for d in result.unmatched] == ["D06"]
+    assert [(h.deposit.deposit_id, h.units, h.reason) for h in result.ambiguous] == [("D09", ("5A", "5B"), "split")]
 
 
 def test_partial_and_split_balances(run):
     states = {s.charge.charge_id: s for s in run[0].charges}
     assert states["C02"].balance == Decimal("500.00")
-    assert (states["C09"].applied, states["C10"].applied, states["C10"].balance) == (Decimal("1100.00"), Decimal("900.00"), Decimal("100.00"))
+    assert (states["C03"].applied, states["C04"].applied) == (Decimal("1200.00"), Decimal("1300.00"))
+    assert (states["C11"].applied, states["C12"].applied) == (Decimal("900.00"), Decimal("950.00"))
+    assert (states["C09"].balance, states["C10"].balance) == (Decimal("1100.00"), Decimal("1000.00"))  # D09 waits for a person
     assert states["C05"].deposit_ids == ["D04", "D05"]
     assert states["C08"].credit == Decimal("50.00")
 
@@ -53,21 +58,20 @@ def test_rows_outside_the_month_are_listed_not_applied(run):
     assert [(d.deposit_id, names) for d, names in result.outside_month] == [("D00", True), ("D10", True)]
 
 
+# Where each in-month fixture deposit belongs, read by hand from bank.csv and rent-roll.csv.
+# D06 names no unit. D09 is $2000 for 5A (O2, $1100) and 5B (O3, $1000): short, so nobody can say whose $100 is missing.
+BY_HAND = {
+    "D01": {"O1": "1450.00"}, "D02": {"O1": "1000.00"}, "D03": {"O1": "2500.00"}, "D04": {"O2": "800.00"},
+    "D05": {"O2": "800.00"}, "D06": {}, "D07": {"O3": "1333.33"}, "D08": {"O3": "1250.00"}, "D09": {},
+    "D11": {"O2": "900.00", "O3": "950.00"},
+}
+
+
 def test_owner_collected_from_bank_csv_independently(run):
-    """Recompute each owner's take straight from the bank file: a deposit naming units of one
-    owner goes wholly to that owner; D09 (5A of O2, 5B of O3) is split by hand: 1100 + 900."""
     result, owners, _ = run
-    roll = [line.split(",") for line in (FIX / "rent-roll.csv").read_text().splitlines()[1:]]
-    unit_owner = {r[1]: r[3] for r in roll if r[4].startswith("2026-11")}
-    expected = {o: Decimal("0") for o in owners}
-    for line in (FIX / "bank.csv").read_text().splitlines()[1:]:
-        dep_id, day, amount, memo = line.split(",", 3)
-        tokens = set(memo.upper().replace("/", " ").split())
-        named = {unit_owner[u] for u in unit_owner if u in tokens}
-        if day.startswith("2026-11") and len(named) == 1:
-            expected[named.pop()] += Decimal(amount)
-    expected["O2"] += Decimal("1100.00")
-    expected["O3"] += Decimal("900.00")
+    in_month = [line.split(",")[0] for line in (FIX / "bank.csv").read_text().splitlines()[1:] if ",2026-11-" in line]
+    assert sorted(in_month) == sorted(BY_HAND)
+    expected = {o: sum((Decimal(share[o]) for share in BY_HAND.values() if o in share), Decimal("0")) for o in owners}
     assert {o["owner_id"]: o["collected"] for o in owner_totals(result, owners)} == expected
 
 
@@ -90,21 +94,37 @@ def test_out_of_month_payment_for_this_months_unit_needs_follow_up(tmp_path, cap
     assert "outside_month_deposit D0 2026-10-31" in capsys.readouterr().out
 
 
+def _collected_from_files(bank: str, roll: str) -> tuple[dict[str, Decimal], Decimal]:
+    """(collected per owner, dollars left for a person), from the CSV text alone: no reconciler code or output.
+
+    For files where no unit named in a cross-owner deposit has an earlier payment, so rent = open balance."""
+    rent = {r["unit"]: (r["owner_id"], Decimal(r["amount"])) for r in csv.DictReader(roll.splitlines()) if r["due_date"].startswith("2026-11")}
+    collected, held = {owner: Decimal("0") for owner, _ in rent.values()}, Decimal("0")
+    for row in csv.DictReader(bank.splitlines()):
+        if not row["date"].startswith("2026-11"):
+            continue
+        amount, words = Decimal(row["amount"]), row["memo"].upper().replace("/", " ").split()
+        named = [rent[u] for u in rent if u in words]
+        if len({owner for owner, _ in named}) == 1:
+            collected[named[0][0]] += amount
+        elif named and amount == sum(r for _, r in named):
+            for owner, r in named:
+                collected[owner] += r
+        else:
+            held += amount
+    return collected, held
+
+
 def test_owner_collected_equals_deposits_matched_to_their_units(run):
-    result, owners, deposits = run
-    totals = {o["owner_id"]: o for o in owner_totals(result, owners)}
-    owner_of = {s.charge.charge_id: s.charge.owner_id for s in result.charges}
-    for oid, row in totals.items():
-        matched = sum((a.amount for a in result.allocations if owner_of[a.charge_id] == oid), Decimal("0"))
-        assert row["collected"] == matched
-    # and every in-month deposit that matched a unit is fully accounted for, once
-    in_month = [d for d in deposits if (d.day.year, d.day.month) == (2026, 11)]
-    matched_total = sum((d.amount for d in in_month if d not in result.unmatched), Decimal("0"))
-    assert sum((r["collected"] for r in totals.values()), Decimal("0")) == matched_total
-    per_deposit: dict[str, Decimal] = {}
-    for a in result.allocations:
-        per_deposit[a.deposit_id] = per_deposit.get(a.deposit_id, Decimal("0")) + a.amount
-    assert all(per_deposit[d.deposit_id] == d.amount for d in in_month if d not in result.unmatched)
+    result, owners, _ = run
+    bank, roll = (FIX / "bank.csv").read_text(), (FIX / "rent-roll.csv").read_text()
+    expected, held = _collected_from_files(bank, roll)
+    got = {o["owner_id"]: o["collected"] for o in owner_totals(result, owners)}
+    assert got == expected
+    # every in-month dollar is either collected once or listed for a person
+    assert held == sum((d.amount for d in result.unmatched), Decimal("0")) + sum((h.deposit.amount for h in result.ambiguous), Decimal("0"))
+    in_month = sum((Decimal(r["amount"]) for r in csv.DictReader(bank.splitlines()) if r["date"].startswith("2026-11")), Decimal("0"))
+    assert sum(got.values(), Decimal("0")) + held == in_month
 
 
 def test_owner_statements_match_hand_computed_values(run):
@@ -113,8 +133,8 @@ def test_owner_statements_match_hand_computed_values(run):
     D = Decimal
     assert got == {
         "O1": (D("4950.00"), D("396.00"), D("4554.00"), D("500.00")),   # 1450 + 1000 + 2500 at 8%
-        "O2": (D("2700.00"), D("270.00"), D("2430.00"), D("1550.00")),  # 1600 + 1100 (split share) at 10%
-        "O3": (D("3483.33"), D("261.25"), D("3222.08"), D("100.00")),   # 1333.33 + 1250 + 900 at 7.5%, 261.24975 rounds half-up
+        "O2": (D("2500.00"), D("250.00"), D("2250.00"), D("2650.00")),  # 1600 + 900 (6A) at 10%; owed 1550 + 1100
+        "O3": (D("3533.33"), D("265.00"), D("3268.33"), D("1000.00")),  # 1333.33 + 1250 + 950 (6B) at 7.5%, 264.99975 rounds half-up
     }
 
 
@@ -139,9 +159,9 @@ def test_cli_json_prints_matches_and_owner_totals(capsys):
     assert main(["reconcile", *ARGS, "--json"]) == 1  # unpaid, partial and unmatched need follow-up
     out = json.loads(capsys.readouterr().out)
     types = {m["type"] for m in out["matches"]}
-    assert {"exact", "partial", "split", "multiple", "unpaid", "unmatched_deposit"} <= types
+    assert {"exact", "partial", "split", "multiple", "unpaid", "unmatched_deposit", "ambiguous_deposit"} <= types
     o3 = next(o for o in out["owners"] if o["owner_id"] == "O3")
-    assert (o3["collected"], o3["management_fee"], o3["net_to_owner"], o3["fee_rate"]) == ("3483.33", "261.25", "3222.08", "0.075")
+    assert (o3["collected"], o3["management_fee"], o3["net_to_owner"], o3["fee_rate"]) == ("3533.33", "265.00", "3268.33", "0.075")
 
 
 def test_cli_exits_0_when_everything_reconciles(tmp_path, capsys):
@@ -258,3 +278,50 @@ def test_ambiguous_deposit_is_reported_not_applied(tmp_path, capsys):
     assert out["owners"][0]["collected"] == "100.00"
     main(["reconcile", *args])
     assert "ambiguous_deposit D1 2026-11-03 100.00 'RENT 11/2' may name 2" in capsys.readouterr().out
+
+
+TWO_OWNERS = ROLL_HEAD + "C1,5A,O2,2026-11-01,1100.00\nC2,5B,O3,2026-11-01,1000.00\nC3,5C,O2,2026-11-01,500.00\nC4,9Z,O3,2026-10-01,700.00\n"
+
+
+def _collected(bank_rows: str, roll: str = TWO_OWNERS) -> tuple[dict[str, str], list[tuple[str, str]]]:
+    result, owners, _ = _load(BANK_HEAD + bank_rows, roll)
+    return ({o["owner_id"]: str(o["collected"]) for o in owner_totals(result, owners)},
+            [(h.deposit.deposit_id, h.reason) for h in result.ambiguous])
+
+
+@pytest.mark.parametrize("amount", ["2000.00", "2099.99", "2100.01", "2500.00", "1100.00", "1000.00"])
+def test_short_or_over_split_across_owners_is_left_for_a_person(amount):
+    assert _collected(f"D1,2026-11-03,{amount},UNITS 5A/5B\n") == ({"O2": "0.00", "O3": "0.00"}, [("D1", "split")])
+
+
+def test_exact_split_across_owners_is_applied():
+    assert _collected("D1,2026-11-03,2100.00,UNITS 5A/5B\n") == ({"O2": "1100.00", "O3": "1000.00"}, [])
+
+
+def test_cross_owner_split_compares_open_balances_not_rent():
+    part_paid = "D1,2026-11-02,300.00,RENT 5A\n"
+    assert _collected(part_paid + "D2,2026-11-03,1800.00,UNITS 5A/5B\n") == ({"O2": "1100.00", "O3": "1000.00"}, [])
+    assert _collected(part_paid + "D2,2026-11-03,2100.00,UNITS 5A/5B\n") == ({"O2": "300.00", "O3": "0.00"}, [("D2", "split")])
+
+
+def test_one_other_owner_among_several_units_is_enough_to_hold_a_short_split():
+    assert _collected("D1,2026-11-03,2500.00,UNITS 5A 5B 5C\n") == ({"O2": "0.00", "O3": "0.00"}, [("D1", "split")])
+
+
+@pytest.mark.parametrize("amount", ["1500.00", "1700.00"])
+def test_short_or_over_split_within_one_owner_is_applied(amount):
+    assert _collected(f"D1,2026-11-03,{amount},UNITS 5A 5C\n") == ({"O2": amount, "O3": "0.00"}, [])
+
+
+def test_a_named_unit_with_nothing_due_still_counts_as_another_owner():
+    """9Z (O3) has no November charge, so the $700 over 5A's rent may be O3's money, not credit on 5A."""
+    assert _collected("D1,2026-11-03,1800.00,UNITS 5A 9Z\n") == ({"O2": "0.00", "O3": "0.00"}, [("D1", "split")])
+    assert _collected("D1,2026-11-03,1100.00,UNITS 5A 9Z\n") == ({"O2": "1100.00", "O3": "0.00"}, [])
+
+
+def test_cli_reports_a_held_split(capsys):
+    assert main(["reconcile", *ARGS, "--json"]) == 1
+    row = next(m for m in json.loads(capsys.readouterr().out)["matches"] if m["type"] == "ambiguous_deposit")
+    assert (row["deposit_id"], row["amount"], row["candidate_units"], row["reason"]) == ("D09", "2000.00", ["5A", "5B"], "split")
+    main(["reconcile", *ARGS])
+    assert "'UNITS 5A/5B COMBINED' owners' shares unknown for 5A, 5B" in capsys.readouterr().out

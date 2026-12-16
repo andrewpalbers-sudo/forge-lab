@@ -31,11 +31,11 @@ A deposit points at units by naming them in its memo, as a whole token with case
 | `exact` | one deposit paid the charge in full |
 | `partial` | one deposit, with a balance left |
 | `multiple` | two or more deposits for one charge |
-| `split` | one deposit naming several units. It fills each named charge's open balance in `charge_id` order, and any excess becomes credit on the last one. The units may belong to different owners. |
+| `split` | one deposit naming several units. When one owner has all of them, it fills each named charge's open balance in `charge_id` order and any excess becomes credit on the last one. When they belong to different owners, it is applied only if the amount equals the named open balances exactly. |
 | `overpaid` | paid in full, with tenant credit left over |
 | `unpaid` | no money |
 | `unmatched_deposit` | the memo names no unit with a charge this month |
-| `ambiguous_deposit` | a mention that may be something else: a short date (`RENT 11/2`, `NOV 2`), an amount, a check number, or another unit (`10-B` when only `10` is charged). Not applied; `candidate_units` lists the units it might mean. |
+| `ambiguous_deposit` | a mention that may be something else: a short date (`RENT 11/2`, `NOV 2`), an amount, a check number, or another unit (`10-B` when only `10` is charged). Also a deposit naming units of different owners whose amount is short of or over what they owe, since how to share it is the tenant's call. Not applied and in no owner's `collected`; `candidate_units` lists the units, and `reason` is `memo` or `split`. |
 | `outside_month_deposit` | dated outside `--month`: listed, not applied; `names_unit_this_month` (also true for an ambiguous mention) marks a likely early or late payment |
 
 Write `UNIT 4 11/2` and the deposit goes to unit 4, because a singular label (`UNIT`, `APT`, `SUITE`...) settles which number is the unit. Without one, `RENT 4 11/2` is left for a person when 2 or 11 is also a unit.
@@ -44,6 +44,6 @@ Every charge row also carries `balance`, `credit` and a `split` flag, so a split
 
 ## Owner statement
 
-`collected` is every deposit dollar matched to the owner's units this month, including tenant credit. `management_fee = collected x fee_rate`, rounded half-up to the cent. `net_to_owner = collected - fee`. `outstanding` is the unpaid balance on the owner's charges. A test checks that each owner's collected total equals the deposit money matched to that owner's units, and that every matched deposit is counted exactly once across owners.
+`collected` is every deposit dollar matched to the owner's units this month, including tenant credit. `management_fee = collected x fee_rate`, rounded half-up to the cent. `net_to_owner = collected - fee`. `outstanding` is the unpaid balance on the owner's charges. Ambiguous and unmatched deposits are in no owner's total. A test recomputes each owner's collected total from the bank and rent-roll files alone, and checks that every in-month dollar is either collected once or listed for a person.
 
 Limits: a bare number counts as a unit only after a word like `UNIT` or `RENT`, after `#`, at the start of the memo, or in a list with a clear unit (`2, 4 AND 11`). Any other number that matches a unit makes the deposit ambiguous. Unit names with letters (`4B`) are trusted wherever they stand alone, so avoid naming a unit with a common word. One charge per unit per month (no separate late fees or utilities yet), and units are found from memo text only. Tenant names, amounts and payment references are not used for matching, so a deposit whose memo names no unit is left for a person to match.

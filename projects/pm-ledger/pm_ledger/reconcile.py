@@ -5,8 +5,10 @@ A deposit points at units by naming them in its memo (a whole token, case ignore
 - naming no unit of the month's charges: unmatched_deposit;
 - a mention that may be a date, an amount, a reference or another unit: ambiguous_deposit, not applied;
 - naming one unit: applied to that unit's charge, any excess becomes the tenant's credit;
-- naming several units: split, filling each named charge's open balance in charge_id order,
-  with any excess credited to the last one.
+- naming several units of one owner: split, filling each named charge's open balance in charge_id
+  order, with any excess credited to the last one (the owner's total is the same either way);
+- naming units of different owners: split only when the amount equals the named open balances
+  exactly. A short or over amount is an ambiguous_deposit, so no owner's money is a guess.
 Each charge is then typed: unpaid (no money), exact (one deposit, paid in full), partial (one
 deposit, balance left), multiple (two or more deposits), split (got part of a split deposit),
 overpaid (paid in full with credit left over). A split charge also reports its own balance and
@@ -43,12 +45,20 @@ class Allocation:
     amount: Decimal  # applied plus credit from this deposit to this charge
 
 
+@dataclass(frozen=True)
+class Held:
+    """An ambiguous deposit, kept out of every charge and owner total until a person decides."""
+    deposit: Deposit
+    units: tuple[str, ...]  # the units it names or might name
+    reason: str  # "memo" (the mention may be something else) or "split" (owners' shares are unknown)
+
+
 @dataclass
 class Result:
     charges: list[ChargeState]
     allocations: list[Allocation]
     unmatched: list[Deposit]
-    ambiguous: list[tuple[Deposit, tuple[str, ...]]]  # (deposit, units it might name)
+    ambiguous: list[Held]
     outside_month: list[tuple[Deposit, bool]]  # (deposit, names or may name a unit charged this month)
 
 
@@ -93,14 +103,21 @@ def _allocate(dep: Deposit, targets: list[ChargeState]) -> list[Allocation]:
     return allocations
 
 
+def _split_is_a_guess(dep: Deposit, targets: list[ChargeState], other_owners: set[str]) -> bool:
+    """True when the units named have different owners and the amount isn't exactly what they owe."""
+    owners = {s.charge.owner_id for s in targets} | other_owners
+    return len(owners) > 1 and dep.amount != sum((s.balance for s in targets), ZERO)
+
+
 def reconcile(deposits: list[Deposit], charges: list[Charge], month: tuple[int, int]) -> Result:
     by_unit = _charges_by_unit([c for c in charges if in_month(c.due, month)])
     units = [s.charge.unit for s in by_unit.values()]
     roll_units = [c.unit for c in charges]
+    uncharged = [c for c in charges if c.unit.casefold() not in by_unit]  # known units with nothing due this month
     ordered = sorted(deposits, key=lambda d: (d.day, d.deposit_id))
     allocations: list[Allocation] = []
     unmatched: list[Deposit] = []
-    ambiguous: list[tuple[Deposit, tuple[str, ...]]] = []
+    ambiguous: list[Held] = []
     outside: list[tuple[Deposit, bool]] = []
     for dep in ordered:
         found = find_units(dep.memo, units, roll_units)
@@ -108,12 +125,17 @@ def reconcile(deposits: list[Deposit], charges: list[Charge], month: tuple[int, 
             outside.append((dep, bool(found.named or found.ambiguous)))
             continue
         if found.ambiguous:
-            ambiguous.append((dep, found.ambiguous))
+            ambiguous.append(Held(dep, found.ambiguous, "memo"))
             continue
         targets = [by_unit[u.casefold()] for u in found.named]
         targets.sort(key=lambda s: s.charge.charge_id)
         if not targets:
             unmatched.append(dep)
+            continue
+        also_named = {u.casefold() for u in find_units(dep.memo, roll_units).named}
+        others = [c for c in uncharged if c.unit.casefold() in also_named]
+        if _split_is_a_guess(dep, targets, {c.owner_id for c in others}):
+            ambiguous.append(Held(dep, tuple(sorted({*found.named, *(c.unit for c in others)})), "split"))
             continue
         allocations += _allocate(dep, targets)
     return Result(sorted(by_unit.values(), key=lambda s: s.charge.charge_id), allocations, unmatched, ambiguous, outside)
