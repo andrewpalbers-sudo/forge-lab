@@ -22,11 +22,11 @@ Exit code 0 when every graded check passes and the self-check agrees, 1 when not
 | B5 | Every market bullet has `source: ...` and a time (`07:05`), or says `UNAVAILABLE` |
 | B6 | No worker bullet `- Name: FAILED` before that worker's first run date |
 | B7 | No drill outline (a `##` heading with "Drill" other than the DRILL section itself, or a line starting "Drill outline") in the email part |
-| B8 | The email part ends with `Self-check:`, `Read:`, `Friction:` lines, in that order |
+| X1 | The last three non-blank lines of the whole file are `Self-check:`, `Read:`, `Friction:`, in that order (in a real Doc they follow the Doc-only text) |
 
-B4 and B9 need judgment and are not graded. The email part is everything before a line `--- end of email ---` (the whole text if there is none).
+B4, B8 ("email only the owner, no drafts") and B9 can't be graded from the text. X1 is this tool's own check, not one of the spec's. The email part is everything before a line `--- end of email ---` (the whole text if there is none).
 
-**Self-check comparison.** The brief's `Self-check: n/m ...` line agrees only when every graded FAIL is named there as `B<k> FAIL` nothing it names as failing is graded PASS, and the n/m count fits (all passed exactly when no failure is named). A bare `9/9` next to a graded FAIL is a disagreement.
+**Self-check comparison.** The brief's `Self-check: n/m ...` line agrees only when every graded FAIL is named there, nothing it names as failing is graded PASS, and the n/m count fits (all passed exactly when no failure is named). A bare `9/9` next to a graded FAIL is a disagreement. It reads `8/9 (B3 FAIL)` and `8/9 passed. Failed: B5 (reason). B8/B9: passed.`: the failing IDs run from `Failed:` to the first period after a closing parenthesis (or the end of the line), and IDs inside a reason or marked `passed` don't count. The last `Self-check:` line in the file is the one compared. X1 is never expected in it.
 
 ## Format assumption
 

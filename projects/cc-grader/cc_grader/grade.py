@@ -8,7 +8,8 @@ B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
 B6  no worker is marked FAILED before its first run date
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
-B8  the email ends with the closing lines Self-check:, Read:, Friction: in that order
+X1  the last three non-blank lines of the whole file are Self-check:, Read:, Friction: in that order (this
+    tool's own check: the spec's B8 is "email only the owner, no drafts", which a text can't show)
 Then the brief's own "Self-check:" claim is compared with the graded results.
 """
 from __future__ import annotations
@@ -32,6 +33,9 @@ _WORKER = re.compile(r"^\s*[-*]\s*(?P<name>[^:]+):\s*(?P<status>[A-Z][A-Z ]*[A-Z
 _FIRST_RUN = re.compile(r"first run\s+(\d{4}-\d{2}-\d{2})", re.I)
 _CLAIM = re.compile(r"Self-check:\s*(\d+)\s*/\s*(\d+)", re.I)
 _CLAIMED_FAIL = re.compile(r"\b(B\d+)\s*(?::\s*)?FAIL", re.I)  # "B3 FAIL", "B3: FAILED"
+_FAILED_LABEL = re.compile(r"(?:^|[.;,]|\bpassed) ?Failed:", re.I)  # "8/9 passed. Failed: B5 (reason)", not "B3: FAILED: ..."
+_CHECK_ID = re.compile(r"\bB\d+\b", re.I)
+_ID_GROUP = re.compile(r"\bB\d+\b(?: ?[/,&] ?B\d+\b)*(?P<passed> ?: ?passed\b)?", re.I)  # "B3/B5", "B8/B9: passed"
 
 
 @dataclass
@@ -200,19 +204,53 @@ def check_drill(brief: Brief) -> CheckResult:
 def check_closing(brief: Brief) -> CheckResult:
     last = brief.closing_lines(len(CLOSING))
     if len(last) == len(CLOSING) and all(l.startswith(p) for l, p in zip(last, CLOSING)):
-        return CheckResult("B8", "PASS", "closing lines present")
-    return CheckResult("B8", "FAIL", f"email must end with {' / '.join(CLOSING)} lines; ends with {last!r}")
+        return CheckResult("X1", "PASS", "closing lines present")
+    return CheckResult("X1", "FAIL", f"the file must end with {' / '.join(CLOSING)} lines; ends with {last!r}")
+
+
+def _failed_list(text: str) -> str:
+    """The list after "Failed:", without the reasons in parentheses (they may mention other checks).
+
+    It ends at the first period that follows a closing parenthesis, or at the end of the line."""
+    kept, depth = [], 0
+    for ch in text:
+        if ch == "." and depth == 0 and kept[-1:] == [")"]:
+            break
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                kept.append(ch)
+        elif depth == 0 and not (ch == " " and kept[-1:] == [")"]):
+            kept.append(ch)
+    return "".join(kept)
+
+
+def claimed_failures(text: str) -> list[str]:
+    """The check IDs a self-check names as failing, given its text after the n/m count."""
+    text = " ".join(text.split())  # single spaces keep the patterns linear on long input
+    label = _FAILED_LABEL.search(text)
+    if not label:
+        return sorted({i.upper() for i in _CLAIMED_FAIL.findall(text)})
+    listed = _failed_list(text[label.end():])
+    if re.match(r" ?none\b", listed, re.I):
+        return []
+    groups = [m.group() for m in _ID_GROUP.finditer(listed) if not m["passed"]]
+    return sorted({i.upper() for g in groups for i in _CHECK_ID.findall(g)})
 
 
 def parse_claim(brief: Brief) -> dict | None:
-    line = next((l.strip() for l in brief.email_lines if l.strip().startswith("Self-check:")), None)
-    if line is None:
+    """The last "Self-check:" line of the whole file (a real Doc has it after the Doc-only text)."""
+    lines = [l.strip() for l in brief.email_lines + brief.rest_lines if l.strip().startswith("Self-check:")]
+    if not lines:
         return None
+    line = lines[-1]
     m = _CLAIM.search(line)
     if not m:
         return {"line": line, "passed": None, "total": None, "claimed_failures": []}
-    passed, total = int(m.group(1)), int(m.group(2))
-    return {"line": line, "passed": passed, "total": total, "claimed_failures": sorted({i.upper() for i in _CLAIMED_FAIL.findall(line[m.end():])})}
+    return {"line": line, "passed": int(m.group(1)), "total": int(m.group(2)),
+            "claimed_failures": claimed_failures(line[m.end():])}
 
 
 def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
@@ -220,10 +258,11 @@ def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
 
     It agrees only when every graded FAIL is named in the line (e.g. "8/9 (B3 FAIL)") and nothing
     it names is graded PASS. A bare "9/9" next to a graded FAIL is the case this exists to catch.
+    X1 is left out: it isn't in the brief's spec, so no brief can be expected to name it.
     """
     if claim is None or claim["passed"] is None:
         return {"claim": claim["line"] if claim else None, "agrees": False, "reason": "no readable 'Self-check: n/m' line"}
-    failed = {c.id for c in checks if c.status == "FAIL"}
+    failed = {c.id for c in checks if c.status == "FAIL" and _CHECK_ID.fullmatch(c.id)}
     passing = {c.id for c in checks if c.status == "PASS"}
     named = set(claim["claimed_failures"])
     missed = sorted(failed - named)

@@ -21,7 +21,8 @@ class Brief:
         return "\n".join(self.email_lines)
 
     def closing_lines(self, n: int = 3) -> list[str]:
-        return [l.strip() for l in self.email_lines if l.strip()][-n:]
+        """The last n non-blank lines of the whole file: in a real Doc they follow the Doc-only text."""
+        return [l.strip() for l in self.email_lines + self.rest_lines if l.strip()][-n:]
 
 
 def _split_email(lines: list[str]) -> tuple[list[str], list[str]]:

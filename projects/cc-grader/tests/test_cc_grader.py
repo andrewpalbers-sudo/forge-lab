@@ -57,7 +57,7 @@ def test_cli_json_prints_per_check_results(capsys):
     code = main([str(FIX / "over_length.txt"), "--run-date", "2026-12-09", "--json"])
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["ok"] is False
-    assert [c["id"] for c in out["checks"]] == ["B1", "B2", "B3", "B5", "B6", "B7", "B8"]
+    assert [c["id"] for c in out["checks"]] == ["B1", "B2", "B3", "B5", "B6", "B7", "X1"]
     assert {c["id"]: c["status"] for c in out["checks"]}["B3"] == "FAIL"
     assert main([str(FIX / "clean.txt"), "--run-date", "2026-12-09", "--doc-name", DOC, "--json"]) == 0
 
@@ -293,9 +293,9 @@ def test_b6_uses_first_runs_mapping_and_skips_without_run_date():
 
 
 def test_b7_drill_outline_in_email_part_fails():
-    text = CLEAN.replace("Self-check:", "## Drill\nDrill outline: chunk overlap.\n\nSelf-check:")
+    text = CLEAN.replace("--- end", "## Drill\nDrill outline: chunk overlap.\n\n--- end")
     assert statuses(grade(text, RUN))["B7"] == "FAIL"
-    inline = CLEAN.replace("Self-check:", "Drill outline: chunk overlap.\n\nSelf-check:")
+    inline = CLEAN.replace("--- end", "Drill outline: chunk overlap.\n\n--- end")
     assert statuses(grade(inline, RUN))["B7"] == "FAIL"
     bullet = CLEAN.replace("## Workers", "- Drill outline: chunk overlap.\n\n## Workers")
     assert statuses(grade(bullet, RUN))["B7"] == "FAIL"
@@ -306,8 +306,8 @@ def test_b7_drill_outline_in_email_part_fails():
     ("Read: 3 minutes\nFriction: none", "Friction: none\nRead: 3 minutes"),  # wrong order
     ("Friction: none\n", "Friction: none\nP.S. one more thing\n"),  # not the last lines
 ])
-def test_b8_closing_lines(old, new):
-    assert statuses(grade(CLEAN.replace(old, new), RUN))["B8"] == "FAIL"
+def test_x1_closing_lines(old, new):
+    assert statuses(grade(CLEAN.replace(old, new), RUN))["X1"] == "FAIL"
 
 
 # --- self-check comparison ----------------------------------------------------------------
@@ -334,4 +334,4 @@ def test_self_check_count_contradicting_named_failure_disagrees():
 def test_missing_or_unreadable_self_check_disagrees():
     no_claim = grade(with_claim(CLEAN, "Self-check: done"), RUN)
     assert no_claim.self_check["agrees"] is False and "no readable" in no_claim.self_check["reason"]
-    assert statuses(no_claim)["B8"] == "PASS"
+    assert statuses(no_claim)["X1"] == "PASS"
