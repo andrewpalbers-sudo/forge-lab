@@ -1,0 +1,18 @@
+﻿Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)
+Status: OK
+
+1. VERDICT
+Two workers need a look.
+
+2. WORKERS (due since last brief)
+- AI Edge (run day Sat Feb 27): FAILED. No file in the output folder.
+Side-Income Finder (run day Sun Feb 28): FAILED. No file in the output folder.
+- Inbox Sweeper: FAILED. Stopped after the first step.
+Weekly Review: NOT STARTED (first run today, 10:53 AM)
+
+3. TODAY
+- 10:00 Study group (example.com invite)
+
+Self-check: 9/9
+Read: 2 minutes
+Friction: none

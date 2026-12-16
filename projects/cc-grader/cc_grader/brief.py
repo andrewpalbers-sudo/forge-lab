@@ -7,6 +7,12 @@ from dataclasses import dataclass, field
 EMAIL_END = "--- end of email ---"  # everything after this line stays out of the email
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 
+# Real briefs use "2. WORKERS (due since last brief)", and the email uses a bare "WORKERS".
+_REAL_HEADING = re.compile(
+    r"^(?:#{1,6}\s+)?(?:\d+[.)]\s*)?(?P<name>VERDICT|WORKERS|TODAY|CALENDAR|REPLIES NEEDED|DRILL|MARKETS|FLAGS)"
+    r"\s*(?:\([^()]*\))?\s*:?\s*#*$", re.I)
+_CLOSING_LINE = re.compile(r"^(?:Self-check|Read|Friction):")
+
 
 @dataclass
 class Brief:
@@ -17,7 +23,8 @@ class Brief:
     has_email_end: bool = False  # False: no end-of-email line, so email_lines is the whole Doc
 
     def closing_lines(self, n: int = 3) -> list[str]:
-        return [l.strip() for l in self.email_lines if l.strip()][-n:]
+        """The last n non-blank lines of the whole file: in a real Doc they follow the Doc-only text."""
+        return [l.strip() for l in self.email_lines + self.rest_lines if l.strip()][-n:]
 
 
 def _split_email(lines: list[str]) -> tuple[list[str], list[str], bool]:
@@ -40,6 +47,21 @@ def split_sections(lines: list[str]) -> tuple[dict[str, list[str]], list[str]]:
         elif current is not None:
             sections[current].append(line)
     return sections, order
+
+
+def section_body(lines: list[str], name: str) -> list[str] | None:
+    """Lines under the first heading called `name`, in any heading style, up to the next heading or the
+    closing lines. None when there is no such heading."""
+    body: list[str] | None = None
+    for line in (l.strip() for l in lines):
+        m = _REAL_HEADING.match(line)
+        if body is None:
+            body = [] if m and m["name"].casefold() == name.casefold() else None
+        elif m or _HEADING.match(line) or _CLOSING_LINE.match(line):
+            break
+        else:
+            body.append(line)
+    return body
 
 
 def normalize(text: str) -> str:

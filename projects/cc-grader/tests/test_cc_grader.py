@@ -11,7 +11,7 @@ import pytest
 from cc_grader import grade
 from cc_grader.__main__ import main
 from cc_grader.brief import parse_brief
-from cc_grader.grade import MAX_EMAIL_WORDS, SECTIONS, title_date, word_count
+from cc_grader.grade import MAX_EMAIL_WORDS, SECTIONS, first_run_in_text, title_date, word_count
 
 FIX = Path(__file__).parent / "fixtures"
 RUN = date(2026, 12, 9)
@@ -57,7 +57,7 @@ def test_cli_json_prints_per_check_results(capsys):
     code = main([str(FIX / "over_length.txt"), "--run-date", "2026-12-09", "--json"])
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["ok"] is False
-    assert [c["id"] for c in out["checks"]] == ["B1", "B2", "B3", "B5", "B6", "B7", "B8"]
+    assert [c["id"] for c in out["checks"]] == ["B1", "B2", "B3", "B5", "B6", "B7", "X1"]
     assert {c["id"]: c["status"] for c in out["checks"]}["B3"] == "FAIL"
     assert main([str(FIX / "clean.txt"), "--run-date", "2026-12-09", "--doc-name", DOC, "--json"]) == 0
 
@@ -239,11 +239,8 @@ def test_b7_allows_the_required_drill_section_but_not_an_outline_heading():
         assert statuses(grade(CLEAN.replace("## Drill\nToday", heading + "\nToday"), RUN))["B7"] == "FAIL"
 
 
-CLEAN_EMAIL_WORDS = word_count(CLEAN.split("Self-check:")[0])  # the closing lines are not email text
-
-
 def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():
-    base = CLEAN_EMAIL_WORDS
+    base = word_count(CLEAN.split("--- end of email ---")[0])
     pad = lambda n: CLEAN.replace("## Calendar", " ".join(["word"] * n) + "\n\n## Calendar")  # noqa: E731
     assert statuses(grade(pad(MAX_EMAIL_WORDS - 1 - base), RUN))["B3"] == "PASS"
     assert statuses(grade(pad(MAX_EMAIL_WORDS - base), RUN))["B3"] == "FAIL"
@@ -255,7 +252,7 @@ def test_b3_does_not_count_bullet_and_heading_markers():
     bullets = "\n".join(f"- item{i} ok" for i in range(160))  # 480 raw tokens, 320 words
     report = grade(CLEAN.replace("## Calendar", bullets + "\n\n## Calendar"), RUN)
     detail = next(c.detail for c in report.checks if c.id == "B3")
-    assert statuses(report)["B3"] == "PASS" and detail.startswith(f"{CLEAN_EMAIL_WORDS + 320} ")
+    assert statuses(report)["B3"] == "PASS" and detail.startswith(f"{word_count(CLEAN.split('---')[0]) + 320} ")
     assert word_count("## Markets\n- S&P 500: 6,012.40 -- ok") == 5
 
 
@@ -290,16 +287,101 @@ def test_cli_bad_input_exits_2(tmp_path, capsys):
 
 def test_b6_uses_first_runs_mapping_and_skips_without_run_date():
     text = CLEAN.replace("- Weekly Review: NOT STARTED (first run 2026-12-13)", "- Weekly Review: FAILED")
-    assert statuses(grade(text, RUN))["B6"] == "PASS"  # no first-run date known
+    unknown = next(c for c in grade(text, RUN).checks if c.id == "B6")
+    assert unknown.status == "SKIP" and "Weekly Review" in unknown.detail  # no first-run date known
     assert statuses(grade(text, RUN, {"Weekly Review": date(2026, 12, 13)}))["B6"] == "FAIL"
     undated = text.replace("Wednesday, December 9, 2026", "soon")
     assert statuses(grade(undated, None))["B6"] == "SKIP"
 
 
+def b6(workers: str, first_runs: dict[str, date] | None = None, run: date = REAL_RUN, heading: str = "2. WORKERS (due since last brief)"):
+    text = f"Morning Brief - Mon Mar 1, 2027\n\n{heading}\n{workers}\n\n3. TODAY\n- Nothing: FAILED\n\nSelf-check: 9/9\n"
+    return next(c for c in grade(text, run, first_runs).checks if c.id == "B6")
+
+
+FAILED_FILE = REAL.with_name("failed_before_first_run.txt")
+FIRST_RUNS = REAL.with_name("first_runs.json")
+
+
+def _cli_b6(capsys, *argv: str) -> dict:
+    main([*argv, "--json"])
+    return next(c for c in json.loads(capsys.readouterr().out)["checks"] if c["id"] == "B6")
+
+
+def test_b6_real_layout_needs_first_runs_to_fail(capsys):
+    args = [str(FAILED_FILE), "--run-date", "2027-03-01"]
+    with_dates = _cli_b6(capsys, *args, "--first-runs", str(FIRST_RUNS))
+    assert with_dates["status"] == "FAIL"
+    assert "AI Edge" in with_dates["detail"] and "Side-Income Finder" in with_dates["detail"]
+    assert "Inbox Sweeper" not in with_dates["detail"] and "Weekly Review" not in with_dates["detail"]
+    without = _cli_b6(capsys, *args)
+    assert without["status"] == "SKIP"
+    assert all(n in without["detail"] for n in ("AI Edge", "Side-Income Finder", "Inbox Sweeper"))
+
+
+def test_b6_passes_on_mon_ok(capsys):
+    assert _cli_b6(capsys, str(REAL), "--run-date", "2027-03-01")["status"] == "PASS"
+
+
+@pytest.mark.parametrize("line, expected", [
+    # the four line shapes, as written and with the status a bad brief would give
+    ("- AI Edge: NOT STARTED (first run Sat Mar 6, 2027).", "PASS"),
+    ("- AI Edge: FAILED (first run Sat Mar 6, 2027).", "FAIL"),
+    ("AI Edge (first run Sat Mar 6): NOT STARTED.", "PASS"),
+    ("AI Edge (first run Sat Mar 6): FAILED.", "FAIL"),
+    ("- AI Edge (run day Sat Feb 27): FAILED. No file in the folder.", "SKIP"),  # a run day is not a first run
+    ("AI Edge: NOT STARTED (first run today, 10:53 AM)", "PASS"),
+    ("AI Edge: FAILED (first run today, 10:53 AM)", "PASS"),  # today is the run date, so not before it
+    ("AI Edge (first run today, 10:53 AM): FAILED", "PASS"),
+    # dates
+    ("AI Edge: FAILED (first run 2027-03-06)", "FAIL"),
+    ("AI Edge: FAILED (first run 2027-03-01)", "PASS"),
+    ("AI Edge: FAILED (first run Sat Feb 27)", "PASS"),
+    ("AI Edge: FAILED (first run Saturday, March 6, 2027)", "FAIL"),
+    ("AI Edge: FAILED (first run Feb 30)", "FAIL"),  # impossible date
+    ("AI Edge: FAILED (first run TBD)", "SKIP"),
+    ("AI Edge: FAILED NO FILE", "SKIP"),
+    ("- AI Edge: failed (first run Mar 6)", "SKIP"),  # the status word is upper case
+    ("- AI Edge: **Failed**", "SKIP"),
+    ("AI Edge - FAILED", "SKIP"),  # unreadable line, never PASS
+    ("AI Edge: OK (yesterday it FAILED)", "PASS"),
+])
+def test_b6_worker_line_shapes(line, expected):
+    result = b6(line)
+    assert result.status == expected, result.detail
+    assert expected == "PASS" or "AI Edge" in result.detail
+
+
+def test_b6_first_runs_file_wins_over_text():
+    line = "- AI Edge: FAILED (first run 2027-02-01)"
+    assert b6(line).status == "PASS"
+    assert b6(line, {"ai edge": date(2027, 3, 6)}).status == "FAIL"
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", {"AI Edge": date(2027, 2, 1)}).status == "PASS"
+
+
+def test_b6_early_worker_fails_even_when_another_is_unknown():
+    result = b6("- AI Edge: FAILED (first run 2027-03-06)\n- Weekly Review: FAILED")
+    assert result.status == "FAIL" and "AI Edge" in result.detail and "Weekly Review" in result.detail
+
+
+@pytest.mark.parametrize("heading", ["WORKERS", "## Workers", "2. WORKERS", "Workers (due since last brief)"])
+def test_b6_finds_workers_under_each_heading_style(heading):
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", heading=heading).status == "FAIL"
+
+
+def test_b6_without_a_workers_section_is_skip():
+    assert b6("- AI Edge: FAILED (first run 2027-03-06)", heading="2. HELPERS").status == "SKIP"
+
+
+def test_first_run_without_a_year_takes_the_nearest_one():
+    assert first_run_in_text("(first run Sat Jan 2)", date(2026, 12, 30)) == date(2027, 1, 2)
+    assert first_run_in_text("(first run Wed Dec 30)", date(2027, 1, 2)) == date(2026, 12, 30)
+
+
 def test_b7_drill_outline_in_email_part_fails():
-    text = CLEAN.replace("Self-check:", "## Drill\nDrill outline: chunk overlap.\n\nSelf-check:")
+    text = CLEAN.replace("--- end", "## Drill\nDrill outline: chunk overlap.\n\n--- end")
     assert statuses(grade(text, RUN))["B7"] == "FAIL"
-    inline = CLEAN.replace("Self-check:", "Drill outline: chunk overlap.\n\nSelf-check:")
+    inline = CLEAN.replace("--- end", "Drill outline: chunk overlap.\n\n--- end")
     assert statuses(grade(inline, RUN))["B7"] == "FAIL"
     bullet = CLEAN.replace("## Workers", "- Drill outline: chunk overlap.\n\n## Workers")
     assert statuses(grade(bullet, RUN))["B7"] == "FAIL"
@@ -310,8 +392,8 @@ def test_b7_drill_outline_in_email_part_fails():
     ("Read: 3 minutes\nFriction: none", "Friction: none\nRead: 3 minutes"),  # wrong order
     ("Friction: none\n", "Friction: none\nP.S. one more thing\n"),  # not the last lines
 ])
-def test_b8_closing_lines(old, new):
-    assert statuses(grade(CLEAN.replace(old, new), RUN))["B8"] == "FAIL"
+def test_x1_closing_lines(old, new):
+    assert statuses(grade(CLEAN.replace(old, new), RUN))["X1"] == "FAIL"
 
 
 # --- self-check comparison ----------------------------------------------------------------
@@ -338,4 +420,4 @@ def test_self_check_count_contradicting_named_failure_disagrees():
 def test_missing_or_unreadable_self_check_disagrees():
     no_claim = grade(with_claim(CLEAN, "Self-check: done"), RUN)
     assert no_claim.self_check["agrees"] is False and "no readable" in no_claim.self_check["reason"]
-    assert statuses(no_claim)["B8"] == "PASS"
+    assert statuses(no_claim)["X1"] == "PASS"
