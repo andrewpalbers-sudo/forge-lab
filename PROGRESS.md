@@ -11,6 +11,7 @@ Newest last. Every Builder run reads Lessons and the last 3 entries first.
 - Test any check over generated or recorded text on bulleted, numbered and compact machine-formatted input, not only prose; say exactly what counts as a word or number (F1, F4, doc-assistant T9).
 - Reject ambiguous or mistyped input as an error instead of guessing: duplicate ids, a name that matches several records, a non-string key (F4, doc-assistant T5, T7).
 - When a tool parses a Command Center format that lives in Drive (which Builders can't read), keep the format patterns as named constants at the top of the module and say in the PR body that Andrew should run it once on a real file (F1, F3).
+- Collapse whitespace before matching a line against a regex with several `\s*` or `\s+` parts, and time it on a run of 3000 spaces (Gatekeeper rejection of #23).
 
 ## 2026-12-10 - SETUP - DONE
 Forge control plane created by Claude in chat with Andrew: FORGE.md, forge_check.py (9 tests), CI, TASK.md with F1-F3, BACKLOG.md.

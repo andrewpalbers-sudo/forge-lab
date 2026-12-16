@@ -60,10 +60,11 @@ Today's question: when does chunk overlap hurt retrieval?
 ## Flags
 - None.
 
-Self-check: 9/9
-Read: 3 minutes
-Friction: none
 --- end of email ---
 
 ## Drill
 Drill outline: three retrieval questions on chunk overlap.
+
+Self-check: 9/9
+Read: 3 minutes
+Friction: none

@@ -6,9 +6,10 @@ B2  these sections appear once each, in order: VERDICT, WORKERS, TODAY, REPLIES 
     (required Monday to Friday, optional at the weekend), FLAGS; other headings are ignored
 B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE with a reason (markets.py); SKIP when markets are closed
-B6  no worker is marked FAILED before its first run date
+B6  no worker is marked FAILED before its first run date; SKIP when a FAILED worker has no known first run
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
-B8  the email ends with the closing lines Self-check:, Read:, Friction: in that order
+X1  the last three non-blank lines of the whole file are Self-check:, Read:, Friction: in that order (this
+    tool's own check: the spec's B8 is "email only the owner, no drafts", which a text can't show)
 Then the brief's own "Self-check:" claim is compared with the graded results.
 """
 from __future__ import annotations
@@ -27,10 +28,18 @@ CLOSING = ("Self-check:", "Read:", "Friction:")
 _TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
 DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>OK|FAILED)$")
 _STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]*)")  # empty word: a bare "Status:" line
-_WORKER = re.compile(r"^\s*[-*]\s*(?P<name>[^:]+):\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
-_FIRST_RUN = re.compile(r"first run\s+(\d{4}-\d{2}-\d{2})", re.I)
+# "- Name: STATUS tail" or "Name (note): STATUS tail"; the bullet is optional
+_WORKER = re.compile(r"^(?:[-*•]\s+)?(?P<name>[^:()]+?)\s*(?P<note>\([^()]*\))?\s*:\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FIRST_RUN = re.compile(
+    r"\bfirst run:?\s+(?:(?P<today>today)\b|(?P<iso>\d{4}-\d{2}-\d{2})\b"
+    r"|(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[a-z]*\.?,?\s+)?(?P<month>(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*)\.?"
+    r"\s+(?P<day>\d{1,2})\b(?:,?\s+(?P<year>\d{4})\b)?)", re.I)
 _CLAIM = re.compile(r"Self-check:\s*(\d+)\s*/\s*(\d+)", re.I)
 _CLAIMED_FAIL = re.compile(r"\b(B\d+)\s*(?::\s*)?FAIL", re.I)  # "B3 FAIL", "B3: FAILED"
+_FAILED_LABEL = re.compile(r"(?:^|[.;,]|\bpassed) ?Failed:", re.I)  # "8/9 passed. Failed: B5 (reason)", not "B3: FAILED: ..."
+_CHECK_ID = re.compile(r"\bB\d+\b", re.I)
+_ID_GROUP = re.compile(r"\bB\d+\b(?: ?[/,&] ?B\d+\b)*(?P<passed> ?: ?passed\b)?", re.I)  # "B3/B5", "B8/B9: passed"
 
 
 @dataclass
@@ -55,10 +64,6 @@ class Report:
 
     def to_dict(self) -> dict:
         return {"ok": self.ok, "checks": [asdict(c) for c in self.checks], "self_check": self.self_check}
-
-
-def _bullets(lines: list[str]) -> list[str]:
-    return [l.strip() for l in lines if re.match(r"^\s*[-*]\s+\S", l)]
 
 
 def parse_date(text: str) -> date | None:
@@ -159,29 +164,69 @@ def check_markets(brief: Brief, run_date: date | None) -> CheckResult:
     return CheckResult("B5", *grade_market_lines(section))
 
 
-def _first_run(tail: str, name: str, first_runs: dict[str, date]) -> date | None:
-    """Raises ValueError for an impossible date such as 2026-13-45."""
-    m = _FIRST_RUN.search(tail)
-    return date.fromisoformat(m.group(1)) if m else first_runs.get(name)
+def _nearest_year(month: int, day: int, run_date: date) -> date:
+    """The date closest to the run date, for "Sat Mar 6" with no year. ValueError when no such date exists."""
+    options = []
+    for year in (run_date.year - 1, run_date.year, run_date.year + 1):
+        try:
+            options.append(date(year, month, day))
+        except ValueError:  # Feb 29 outside a leap year, or an impossible day
+            continue
+    if not options:
+        raise ValueError(f"no such date: month {month}, day {day}")
+    return min(options, key=lambda d: abs((d - run_date).days))
+
+
+def first_run_in_text(text: str, run_date: date) -> date | None:
+    """The date after "first run": ISO, "Sat Mar 6, 2027", "Sat Mar 6" or "today" (the run date).
+
+    None when the text gives no date; ValueError for an impossible one such as 2026-13-45."""
+    m = _FIRST_RUN.search(text)
+    if not m:
+        return None
+    if m["today"]:
+        return run_date
+    if m["iso"]:
+        return date.fromisoformat(m["iso"])
+    month = _MONTHS.index(m["month"][:3].lower()) + 1
+    if m["year"]:
+        return date(int(m["year"]), month, int(m["day"]))
+    return _nearest_year(month, int(m["day"]), run_date)
 
 
 def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, date]) -> CheckResult:
     if run_date is None:
         return CheckResult("B6", "SKIP", "no run date (give --run-date or date the title)")
-    early = []
-    for line in _bullets(brief.sections.get("Workers", [])):
+    lines = section_body(brief.email_lines, "Workers")
+    if lines is None:
+        return CheckResult("B6", "SKIP", "no WORKERS section found")
+    known = {name.strip().casefold(): d for name, d in first_runs.items()}
+    early, unreadable, unknown = [], [], []
+    for line in lines:
         m = _WORKER.match(line)
-        if not m or m.group("status") != "FAILED":
+        if not m:
+            if re.search(r"\bFAILED\b|:\W*(?i:failed)\b", line):
+                unknown.append(repr(line[:60]))  # a failure this parser can't read must not pass
             continue
-        name = m.group("name").strip()
+        if not re.match(r"FAILED\b", m["status"]):
+            continue
+        name = m["name"].strip()
         try:
-            start = _first_run(m.group("tail"), name, first_runs)
+            start = known.get(name.casefold()) or first_run_in_text(f"{m['note'] or ''} {m['tail']}", run_date)
         except ValueError:
-            return CheckResult("B6", "FAIL", f"unreadable first run date for {name}")
-        if start and start > run_date:
+            unreadable.append(name)
+            continue
+        if start is None:
+            unknown.append(name)
+        elif start > run_date:
             early.append(f"{name} (first run {start})")
-    if early:
-        return CheckResult("B6", "FAIL", f"marked FAILED before first run: {', '.join(early)}")
+    problems = [f"marked FAILED before first run: {', '.join(early)}"] if early else []
+    problems += [f"unreadable first run date for {', '.join(unreadable)}"] if unreadable else []
+    no_date = f"FAILED with no first-run date (give --first-runs): {', '.join(unknown)}"
+    if problems:
+        return CheckResult("B6", "FAIL", "; ".join(problems + ([no_date] if unknown else [])))
+    if unknown:
+        return CheckResult("B6", "SKIP", no_date)
     return CheckResult("B6", "PASS", "no worker marked FAILED before its first run")
 
 
@@ -197,19 +242,53 @@ def check_drill(brief: Brief) -> CheckResult:
 def check_closing(brief: Brief) -> CheckResult:
     last = brief.closing_lines(len(CLOSING))
     if len(last) == len(CLOSING) and all(l.startswith(p) for l, p in zip(last, CLOSING)):
-        return CheckResult("B8", "PASS", "closing lines present")
-    return CheckResult("B8", "FAIL", f"email must end with {' / '.join(CLOSING)} lines; ends with {last!r}")
+        return CheckResult("X1", "PASS", "closing lines present")
+    return CheckResult("X1", "FAIL", f"the file must end with {' / '.join(CLOSING)} lines; ends with {last!r}")
+
+
+def _failed_list(text: str) -> str:
+    """The list after "Failed:", without the reasons in parentheses (they may mention other checks).
+
+    It ends at the first period that follows a closing parenthesis, or at the end of the line."""
+    kept, depth = [], 0
+    for ch in text:
+        if ch == "." and depth == 0 and kept[-1:] == [")"]:
+            break
+        if ch == "(":
+            depth += 1
+        elif ch == ")" and depth:
+            depth -= 1
+            if depth == 0:
+                kept.append(ch)
+        elif depth == 0 and not (ch == " " and kept[-1:] == [")"]):
+            kept.append(ch)
+    return "".join(kept)
+
+
+def claimed_failures(text: str) -> list[str]:
+    """The check IDs a self-check names as failing, given its text after the n/m count."""
+    text = " ".join(text.split())  # single spaces keep the patterns linear on long input
+    label = _FAILED_LABEL.search(text)
+    if not label:
+        return sorted({i.upper() for i in _CLAIMED_FAIL.findall(text)})
+    listed = _failed_list(text[label.end():])
+    if re.match(r" ?none\b", listed, re.I):
+        return []
+    groups = [m.group() for m in _ID_GROUP.finditer(listed) if not m["passed"]]
+    return sorted({i.upper() for g in groups for i in _CHECK_ID.findall(g)})
 
 
 def parse_claim(brief: Brief) -> dict | None:
-    line = next((l.strip() for l in brief.email_lines if l.strip().startswith("Self-check:")), None)
-    if line is None:
+    """The last "Self-check:" line of the whole file (a real Doc has it after the Doc-only text)."""
+    lines = [l.strip() for l in brief.email_lines + brief.rest_lines if l.strip().startswith("Self-check:")]
+    if not lines:
         return None
+    line = lines[-1]
     m = _CLAIM.search(line)
     if not m:
         return {"line": line, "passed": None, "total": None, "claimed_failures": []}
-    passed, total = int(m.group(1)), int(m.group(2))
-    return {"line": line, "passed": passed, "total": total, "claimed_failures": sorted({i.upper() for i in _CLAIMED_FAIL.findall(line[m.end():])})}
+    return {"line": line, "passed": int(m.group(1)), "total": int(m.group(2)),
+            "claimed_failures": claimed_failures(line[m.end():])}
 
 
 def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
@@ -217,10 +296,11 @@ def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
 
     It agrees only when every graded FAIL is named in the line (e.g. "8/9 (B3 FAIL)") and nothing
     it names is graded PASS. A bare "9/9" next to a graded FAIL is the case this exists to catch.
+    X1 is left out: it isn't in the brief's spec, so no brief can be expected to name it.
     """
     if claim is None or claim["passed"] is None:
         return {"claim": claim["line"] if claim else None, "agrees": False, "reason": "no readable 'Self-check: n/m' line"}
-    failed = {c.id for c in checks if c.status == "FAIL"}
+    failed = {c.id for c in checks if c.status == "FAIL" and _CHECK_ID.fullmatch(c.id)}
     passing = {c.id for c in checks if c.status == "PASS"}
     named = set(claim["claimed_failures"])
     missed = sorted(failed - named)
