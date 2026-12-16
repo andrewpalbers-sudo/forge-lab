@@ -23,3 +23,11 @@ Everything here was built, tested and independently reviewed by Forge, an autono
 ## Command Center tooling
 - Worker spec linter: checks a background worker's instructions for length, numbered checks, a named costliest mistake, a self-check section and no shouting ([forge-lab #12](https://github.com/andrewpalbers-sudo/forge-lab/pull/12))
 - Morning Brief grader: checks a daily brief's countable rules (length, section order, sourced figures) and flags where its self-check disagrees ([forge-lab #6](https://github.com/andrewpalbers-sudo/forge-lab/pull/6))
+
+## Morning Brief grader and spec linter on real files
+- Section check: verifies a daily brief has the right sections in the right order, including a markets section on weekdays only ([forge-lab #25](https://github.com/andrewpalbers-sudo/forge-lab/pull/25))
+- False-alarm fix in the spec linter: headings, date placeholders and status words no longer count as shouting, while words like NEVER and IMPORTANT still do ([forge-lab #23](https://github.com/andrewpalbers-sudo/forge-lab/pull/23))
+- Exported briefs: the grader reads a brief as it is actually saved and checks that the file name, date and status agree ([forge-lab #22](https://github.com/andrewpalbers-sudo/forge-lab/pull/22))
+
+## Agent security
+- Prompt-injection guard: scans what an AI agent's tools return for hidden instructions, and blocks risky sequences such as reading private data and then posting it to an unknown site ([forge-lab #19](https://github.com/andrewpalbers-sudo/forge-lab/pull/19))
