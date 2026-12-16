@@ -4,6 +4,12 @@ The Scout adds ideas here with scores; ideas reaching 8 move to a TASK.md. Ideas
 
 | Added | Idea | Repo | Score | Note |
 |---|---|---|---|---|
+| 2026-12-15 | judge-agree `--apply-to` (first logged 2026-12-12 in scout PR #17) | forge-lab | 3+3+3+2 = 11 | Promoted 2026-12-15 as F23 |
+| 2026-12-15 | Security-deposit deadline tracker for property managers | forge-lab | 3+3+3+2 = 11 | Promoted 2026-12-15 as F24 |
+| 2026-12-15 | MCP `get_page(file, page)` tool so a client can open the page an answer cites | doc-assistant | 3+3+3+2 = 11 | Wait for T11: a new tool added first would bypass the `--allow` scope |
+| 2026-12-15 | Delinquency aging report for property managers: apply synthetic payments oldest-charge-first and bucket what is owed into 0-30, 31-60, 61-90 and 90+ days | forge-lab | 3+3+3+1 = 10 | Overlaps F9's matching; after F9 (#20) merges |
+| 2026-12-15 | Prune deleted files from the doc-assistant index (`ingest --prune`) | doc-assistant | 3+3+3+1 = 10 | Follow-on to T15, which leaves deletions out of scope |
+| 2026-12-15 | Harness audit linter: report boosters, duplicated rules and word counts in a prompt or skill file, before and after an edit | forge-lab | 2+2+3+2 = 9 | From the week's AI news on lean agent harnesses; overlaps spec-lint |
 | 2026-12-10 | Drive ID checker: validate every Drive/task ID listed in a pasted CONTEXT doc for format and duplicates (RULES R11) | forge-lab | 2+2+3+1 = 8 | Offline it can only check format and duplicates, not existence |
 | 2026-12-10 | doc-assistant hosted demo (Streamlit share) | doc-assistant | 3+1+2+3 = 9 | Needs an API key and deployment; blocked until Andrew provides one, so not promotable |
 | 2026-12-10 | Lease-file audit agent with synthetic leases (checklist extraction + citations) | forge-lab | 3+3+1+3 = 10 | F2 has landed. Not promoted on 2026-12-11 only because of the 6-task cap; split into extraction then audit so each half is one night |
