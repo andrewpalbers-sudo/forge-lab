@@ -98,6 +98,7 @@ def test_lead_in_covers_only_the_lines_below_it():
     (["- Bitcoin: UNAVAILABLE"], "FAIL"),
     (["Gold: UNAVAILABLE (feed down), Silver: 31.10"], "FAIL"),  # another item's figure on the same line
     (["Silver: 31.10, Gold: UNAVAILABLE (feed down)"], "FAIL"),
+    (["Gold UNAVAILABLE (feed down), Silver at 31.10"], "FAIL"),
     (["Gold: UNAVAILABLE (feed down, error: 503)"], "PASS"),
     (["UNAVAILABLE: 3 tries timed out"], "PASS"),
     (["- Bitcoin: UNAVAILABLE today (07:05 PT)"], "FAIL"),  # a time is not a reason

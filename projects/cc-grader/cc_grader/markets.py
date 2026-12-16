@@ -18,8 +18,8 @@ _CLOSED = re.compile(r"(?:[-*•] )?(?:(?:the|us|u\.s\.|stock) )*markets (?:are 
                      r"(?! (?:higher|lower|up|down|mixed|flat|little|near|at)\b)", re.I)
 # A price, a percentage or a number after a label; not a time, a date or a year
 _FIGURE = re.compile(r"\d\.\d|\d ?%|\d,\d{3}|(?:: [-+]?\$?|\$ ?)\d+(?![\d:/-])|\b(?!(?:19|20)\d\d\b)\d{4,}\b")
-# "Silver: 31.10" next to an UNAVAILABLE item; "UNAVAILABLE: 3 tries failed" and text in parentheses are reasons
-_LABELLED_FIGURE = re.compile(r"(?<!UNAVAILABLE): ?[-+]?\$?\d+(?![\d:/-])")
+# "Silver: 31" or "Silver at 31.10"; not "6:39" or "UNAVAILABLE: 3 tries failed"
+_QUOTED_FIGURE = re.compile(r"(?<!UNAVAILABLE)(?:: |(?<!\d):)[-+]?\$?\d+(?![\d:/-])|\d\.\d|\d ?%|\d,\d{3}")
 _UNAVAILABLE = re.compile(r"\bUNAVAILABLE\b")
 _NO_REASON = {"today", "now", "currently", "yet", "source", "sources"}
 _CAUSE = re.compile(r"\b(?:because|since|so|after|due to)\b", re.I)
@@ -39,8 +39,9 @@ def has_source_and_time(line: str) -> bool:
     return any(_is_name(name) and _TIME.search(rest) for name, _, rest in parts)
 
 
-def _quotes_labelled_figure(line: str) -> bool:
-    return bool(_LABELLED_FIGURE.search(_PAREN.sub("", line)))
+def _quotes_figure(line: str) -> bool:
+    """A figure outside parentheses, where a reason such as "(error: 503)" may hold numbers of its own."""
+    return bool(_QUOTED_FIGURE.search(_PAREN.sub("", line)))
 
 
 def _paragraphs(lines: list[str]) -> list[list[str]]:
@@ -66,7 +67,7 @@ def _unavailable_ok(paragraph: list[str], i: int) -> bool:
     """Line i says UNAVAILABLE with a reason and quotes no other item's figure, or it quotes no figure and
     belongs to a paragraph that says so."""
     if _UNAVAILABLE.search(paragraph[i]):
-        return _gives_reason(paragraph, i) and not _quotes_labelled_figure(paragraph[i])
+        return _gives_reason(paragraph, i) and not _quotes_figure(paragraph[i])
     return not _FIGURE.search(paragraph[i]) and any(
         _UNAVAILABLE.search(l) and _gives_reason(paragraph, j) for j, l in enumerate(paragraph))
 
@@ -82,7 +83,7 @@ def grade_market_lines(section: list[str]) -> tuple[str, str]:
             own = has_source_and_time(line)
             if _LEAD_IN.match(line):
                 covered = own
-                good += own and _quotes_labelled_figure(line)
+                good += own and _quotes_figure(line)
                 if not own and not closed:
                     bad.append(line)
             elif own or covered or _unavailable_ok(paragraph, i):
