@@ -170,6 +170,7 @@ def test_b2_on_real_layout_fixtures(capsys, name, run, status, named):
 
 
 MON_OK = REAL.read_text(encoding="utf-8-sig")
+END = "\n--- end of email ---\n"
 
 
 @pytest.mark.parametrize("section", SECTIONS)
@@ -233,13 +234,16 @@ def test_b2_reads_only_the_email_part_and_lints_long_space_runs_quickly():
 
 
 def test_b7_allows_the_required_drill_section_but_not_an_outline_heading():
-    assert statuses(grade(MON_OK, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
+    assert statuses(grade(MON_OK + END, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
     for heading in ("## Drill answer outline", "## Drill (outline)", "## Drill answers"):
         assert statuses(grade(CLEAN.replace("## Drill\nToday", heading + "\nToday"), RUN))["B7"] == "FAIL"
 
 
+CLEAN_EMAIL_WORDS = word_count(CLEAN.split("Self-check:")[0])  # the closing lines are not email text
+
+
 def test_b3_limit_is_fewer_than_450_and_ignores_text_after_email_end():
-    base = word_count(CLEAN.split("--- end of email ---")[0])
+    base = CLEAN_EMAIL_WORDS
     pad = lambda n: CLEAN.replace("## Calendar", " ".join(["word"] * n) + "\n\n## Calendar")  # noqa: E731
     assert statuses(grade(pad(MAX_EMAIL_WORDS - 1 - base), RUN))["B3"] == "PASS"
     assert statuses(grade(pad(MAX_EMAIL_WORDS - base), RUN))["B3"] == "FAIL"
@@ -251,7 +255,7 @@ def test_b3_does_not_count_bullet_and_heading_markers():
     bullets = "\n".join(f"- item{i} ok" for i in range(160))  # 480 raw tokens, 320 words
     report = grade(CLEAN.replace("## Calendar", bullets + "\n\n## Calendar"), RUN)
     detail = next(c.detail for c in report.checks if c.id == "B3")
-    assert statuses(report)["B3"] == "PASS" and detail.startswith(f"{word_count(CLEAN.split('---')[0]) + 320} ")
+    assert statuses(report)["B3"] == "PASS" and detail.startswith(f"{CLEAN_EMAIL_WORDS + 320} ")
     assert word_count("## Markets\n- S&P 500: 6,012.40 -- ok") == 5
 
 

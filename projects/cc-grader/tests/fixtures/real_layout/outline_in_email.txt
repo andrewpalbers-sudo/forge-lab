@@ -1,0 +1,36 @@
+Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)
+Status: OK
+
+1. VERDICT
+Quiet morning. One reply is due before noon and nothing else is blocked.
+
+2. WORKERS (due since last brief)
+- Weekly Review: NOT STARTED (first run 2027-03-07)
+
+3. TODAY
+- 10:00 Study group (example.com invite)
+- Finish the write-up.
+
+4. REPLIES NEEDED (oldest first)
+- Study group organiser: confirm Thursday.
+
+5. DRILL
+Today's question: when does chunk overlap hurt retrieval?
+
+Model answer outline:
+1. Overlap repeats text, so near-identical chunks can fill the top results.
+2. It also inflates the index and the cost of every rerank.
+3. It helps when an answer straddles a chunk boundary.
+4. Measure it: hold the questions fixed and vary only the overlap.
+
+6. MARKETS (as of 07:05 PT)
+- S&P 500: 6,012.40, source: Example Market Data, 07:05 PT
+
+7. FLAGS
+- None.
+
+--- end of email ---
+
+Self-check: 9/9
+Read: 2 minutes
+Friction: none

@@ -4,11 +4,12 @@ B1  the Doc name (--doc-name) is "YYYY-MM-DD - Morning Brief - OK|FAILED", its d
     "Status:" line, when present, says the same word; SKIP when no Doc name is given
 B2  these sections appear once each, in order: VERDICT, WORKERS, TODAY, REPLIES NEEDED, DRILL, MARKETS
     (required Monday to Friday, optional at the weekend), FLAGS; other headings are ignored
-B3  the email-bound text is fewer than 450 words (tokens with a letter or digit)
+B3  the email text is fewer than 450 words (tokens with a letter or digit)
 B5  every market line has a source and a time, or says UNAVAILABLE
 B6  no worker is marked FAILED before its first run date
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
 B8  the email ends with the closing lines Self-check:, Read:, Friction: in that order
+B3 and B7 grade the email text (email_text.py) and are SKIP when it isn't available.
 Then the brief's own "Self-check:" claim is compared with the graded results.
 """
 from __future__ import annotations
@@ -17,12 +18,13 @@ import re
 from dataclasses import asdict, dataclass, field
 from datetime import date, datetime
 
-from .brief import Brief, parse_brief
+from .brief import Brief, parse_brief, split_sections
+from .email_text import CLOSING, EmailText, find_email_text, has_doc_only_label
 
 SECTIONS = ("VERDICT", "WORKERS", "TODAY", "REPLIES NEEDED", "DRILL", "MARKETS", "FLAGS")
 WEEKDAY_SECTION = "MARKETS"  # required Monday to Friday only
 MAX_EMAIL_WORDS = 450
-CLOSING = ("Self-check:", "Read:", "Friction:")
+NO_EMAIL = "email text not available"
 _TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
 DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>OK|FAILED)$")
 _STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]*)")  # empty word: a bare "Status:" line
@@ -146,10 +148,13 @@ def word_count(text: str) -> int:
     return sum(1 for t in re.findall(r"\S+", text) if re.search(r"\w", t) and not re.fullmatch(r"_+", t))
 
 
-def check_length(brief: Brief) -> CheckResult:
-    n = word_count(brief.email_text)
+def check_length(email: EmailText | None) -> CheckResult:
+    if email is None:
+        return CheckResult("B3", "SKIP", NO_EMAIL)
+    n = word_count(email.text)
     status = "PASS" if n < MAX_EMAIL_WORDS else "FAIL"
-    return CheckResult("B3", status, f"{n} email-bound words (limit: fewer than {MAX_EMAIL_WORDS})")
+    source = " (PROXY: the Doc minus its Doc-only text)" if email.proxy else ""
+    return CheckResult("B3", status, f"{n} email words, limit: fewer than {MAX_EMAIL_WORDS}{source}")
 
 
 def check_markets(brief: Brief) -> CheckResult:
@@ -188,13 +193,19 @@ def check_workers(brief: Brief, run_date: date | None, first_runs: dict[str, dat
     return CheckResult("B6", "PASS", "no worker marked FAILED before its first run")
 
 
-def check_drill(brief: Brief) -> CheckResult:
-    hits = [h for h in brief.section_order if "drill" in h.lower()
+def check_drill(email: EmailText | None) -> CheckResult:
+    if email is None:
+        return CheckResult("B7", "SKIP", NO_EMAIL)
+    _, headings = split_sections(email.lines)
+    hits = [h for h in headings if "drill" in h.lower()
             and ("outline" in h.lower() or not section_names([h]))]  # DRILL itself is required (B2)
-    hits += [l.strip() for l in brief.email_lines if re.match(r"^\s*(?:[-*]\s*)?drill outline\b", l, re.I)]
+    hits += [l.strip() for l in email.lines
+             if has_doc_only_label(l) or re.match(r"^\s*(?:[-*]\s*)?drill outline\b", l, re.I)]
+    # Proxy text has had its labelled blocks removed, so a PASS there can't prove the outline wasn't emailed.
+    source = " (PROXY: Doc-only text was removed first, so this is weak evidence)" if email.proxy else ""
     if hits:
-        return CheckResult("B7", "FAIL", f"drill outline in the email part: {hits[0]!r}")
-    return CheckResult("B7", "PASS", "no drill outline in the email part")
+        return CheckResult("B7", "FAIL", f"drill outline or run notes in the email: {hits[0][:80]!r}{source}")
+    return CheckResult("B7", "PASS", f"no drill outline or run notes in the email{source}")
 
 
 def check_closing(brief: Brief) -> CheckResult:
@@ -237,16 +248,17 @@ def compare_claim(claim: dict | None, checks: list[CheckResult]) -> dict:
 
 
 def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] | None = None,
-          doc_name: str | None = None) -> Report:
+          doc_name: str | None = None, email: str | None = None, doc_proxy: bool = False) -> Report:
     brief = parse_brief(text)
+    email_text = find_email_text(brief, email, doc_proxy, SECTIONS)
     run_date = run_date or title_date(brief)
     checks = [
         check_doc_name(brief, doc_name, run_date),
         check_sections(brief, run_date),
-        check_length(brief),
+        check_length(email_text),
         check_markets(brief),
         check_workers(brief, run_date, first_runs or {}),
-        check_drill(brief),
+        check_drill(email_text),
         check_closing(brief),
     ]
     return Report(checks, compare_claim(parse_claim(brief), checks))
