@@ -56,6 +56,9 @@ def test_absent_section_is_skip_with_the_reason():
     ("Gold: 2,410.00, Source: Example Metals, 07:05 PT", "PASS"),
     ("- Gold: 2,410.00 (+0.3%) (Example Metals, Mar 3, 7:51 AM PT)", "PASS"),
     ("- Gold: 2,410.00 (source: Example Metals, 07:05 PT)", "PASS"),
+    ("- Gold: 2,410.00 (Example Metals, 7:51AM PT)", "PASS"),
+    ("- **Gold:** 2,410.00, **source:** Example Metals, 07:05 PT", "PASS"),
+    ("Source: Example Metals, 7:05 PT; Gold: 2,410", "PASS"),  # a lead-in that is also a market line
     ("- Gold: 2,410.00, source: 07:05 PT", "FAIL"),  # no name
     ("- Gold: 2,410.00, source: Example Metals", "FAIL"),
     ("- Gold: 2,410.00, source: Example Metals, 99:99", "FAIL"),
@@ -82,6 +85,7 @@ def test_lead_in_covers_only_the_lines_below_it():
     assert status("- Gold: 2,410.00", LEAD_IN, "- Silver: 31.10") == "FAIL"
     assert status(LEAD_IN, "- Gold: 2,410.00", "Source: Example Rates", "- Yield: 4.12%") == "FAIL"
     assert "'Source: Example Metals'" in grade_market_lines(["Source: Example Metals", "- Gold: 2,410.00"])[1]
+    assert status("**Source:** Example Metals, 6:39 AM PT", "Gold: 2,410") == "PASS"
     assert status(LEAD_IN) == "SKIP"  # a source with nothing under it is not a pass
 
 
@@ -92,6 +96,10 @@ def test_lead_in_covers_only_the_lines_below_it():
     (["- Bitcoin: UNAVAILABLE (feed", "timed out)"], "PASS"),
     (["The feed timed out, so figures are UNAVAILABLE."], "PASS"),
     (["- Bitcoin: UNAVAILABLE"], "FAIL"),
+    (["Gold: UNAVAILABLE (feed down), Silver: 31.10"], "FAIL"),  # another item's figure on the same line
+    (["Silver: 31.10, Gold: UNAVAILABLE (feed down)"], "FAIL"),
+    (["Gold: UNAVAILABLE (feed down, error: 503)"], "PASS"),
+    (["UNAVAILABLE: 3 tries timed out"], "PASS"),
     (["- Bitcoin: UNAVAILABLE today (07:05 PT)"], "FAIL"),  # a time is not a reason
     (["- Bitcoin: unavailable (timeout)"], "FAIL"),
     (["- Bitcoin: UNAVAILABLE (timeout)", "- Gold: 2,410.00"], "FAIL"),
@@ -106,6 +114,7 @@ def test_unavailable_needs_a_reason_and_covers_only_its_paragraph(lines, expecte
 @pytest.mark.parametrize("lines, expected", [
     (["- Markets closed (holiday)"], "SKIP"),
     (["US markets are closed.", "They reopen Tuesday at 6:30 AM PT."], "SKIP"),
+    (["Markets closed.", "Source: Example Market Data"], "SKIP"),
     (["Markets closed.", SOURCED], "SKIP"),
     (["Markets closed.", "- S&P 500: 6,012.40"], "FAIL"),  # an unsourced figure is not excused
     (["Markets closed higher on Monday."], "FAIL"),

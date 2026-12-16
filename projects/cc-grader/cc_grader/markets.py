@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 
-_TIME = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d\b")
+_TIME = re.compile(r"\b(?:[01]?\d|2[0-3]):[0-5]\d(?!\d)")  # "7:51AM" too
 _SOURCE = re.compile(r"\bsources?:", re.I)
 _PAREN = re.compile(r"\(([^()]*)\)")
 _LEAD_IN = re.compile(r"(?:[-*•] )?sources?:", re.I)
@@ -18,6 +18,8 @@ _CLOSED = re.compile(r"(?:[-*•] )?(?:(?:the|us|u\.s\.|stock) )*markets (?:are 
                      r"(?! (?:higher|lower|up|down|mixed|flat|little|near|at)\b)", re.I)
 # A price, a percentage or a number after a label; not a time, a date or a year
 _FIGURE = re.compile(r"\d\.\d|\d ?%|\d,\d{3}|(?:: [-+]?\$?|\$ ?)\d+(?![\d:/-])|\b(?!(?:19|20)\d\d\b)\d{4,}\b")
+# "Silver: 31.10" next to an UNAVAILABLE item; "UNAVAILABLE: 3 tries failed" and text in parentheses are reasons
+_LABELLED_FIGURE = re.compile(r"(?<!UNAVAILABLE): ?[-+]?\$?\d+(?![\d:/-])")
 _UNAVAILABLE = re.compile(r"\bUNAVAILABLE\b")
 _NO_REASON = {"today", "now", "currently", "yet", "source", "sources"}
 _CAUSE = re.compile(r"\b(?:because|since|so|after|due to)\b", re.I)
@@ -35,6 +37,10 @@ def has_source_and_time(line: str) -> bool:
             return True
     parts = (text.partition(",") for text in _PAREN.findall(line))
     return any(_is_name(name) and _TIME.search(rest) for name, _, rest in parts)
+
+
+def _quotes_labelled_figure(line: str) -> bool:
+    return bool(_LABELLED_FIGURE.search(_PAREN.sub("", line)))
 
 
 def _paragraphs(lines: list[str]) -> list[list[str]]:
@@ -57,16 +63,17 @@ def _gives_reason(paragraph: list[str], i: int) -> bool:
 
 
 def _unavailable_ok(paragraph: list[str], i: int) -> bool:
-    """Line i says UNAVAILABLE with a reason, or quotes no figure and belongs to a paragraph that does."""
+    """Line i says UNAVAILABLE with a reason and quotes no other item's figure, or it quotes no figure and
+    belongs to a paragraph that says so."""
     if _UNAVAILABLE.search(paragraph[i]):
-        return _gives_reason(paragraph, i)
+        return _gives_reason(paragraph, i) and not _quotes_labelled_figure(paragraph[i])
     return not _FIGURE.search(paragraph[i]) and any(
         _UNAVAILABLE.search(l) and _gives_reason(paragraph, j) for j, l in enumerate(paragraph))
 
 
 def grade_market_lines(section: list[str]) -> tuple[str, str]:
     """(status, detail) for the body of the MARKETS section."""
-    paragraphs = _paragraphs([" ".join(l.split()) for l in section])
+    paragraphs = _paragraphs([" ".join(l.replace("**", "").split()) for l in section])
     closed = any(_CLOSED.match(l) for p in paragraphs for l in p)
     covered = False  # a lead-in "Source:" line with a time covers the lines below it, up to the next lead-in
     good, bad = 0, []
@@ -75,7 +82,8 @@ def grade_market_lines(section: list[str]) -> tuple[str, str]:
             own = has_source_and_time(line)
             if _LEAD_IN.match(line):
                 covered = own
-                if not own:
+                good += own and _quotes_labelled_figure(line)
+                if not own and not closed:
                     bad.append(line)
             elif own or covered or _unavailable_ok(paragraph, i):
                 good += 1
