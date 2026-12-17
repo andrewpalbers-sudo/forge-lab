@@ -165,6 +165,7 @@ def test_bad_header_exits_2(due, header, message):
     ('["MAPLE"]', "JSON object"),
     ("{}", "JSON object"),
     ("MAPLE=21", "not valid JSON"),
+    pytest.param("[" * 100_000, "not valid JSON", id="deeply nested"),
 ])
 def test_bad_rules_exit_2(due, rules, message):
     code, _, err = due(GOOD, rules=rules)

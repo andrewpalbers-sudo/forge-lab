@@ -149,7 +149,7 @@ def parse_rules(text: str) -> dict[str, int]:
         rules = json.loads(text, object_pairs_hook=_unique_keys)
     except DepositError:
         raise
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise DepositError(f"not valid JSON: {e}") from None
     if not isinstance(rules, dict) or not rules:
         raise DepositError("need a JSON object mapping each jurisdiction code to a number of days")

@@ -23,7 +23,7 @@ id,jurisdiction,move_out,deposit,deductions
 M02,MAPLE,2026-11-23,1200.00,carpet: 350.00; paint: 125.50
 ```
 
-**Rules (JSON).** Each jurisdiction code and its window in calendar days, from 1 to 366: `{"MAPLE": 21, "RIVER": 30}`. Codes must match exactly.
+**Rules (JSON).** Each jurisdiction code and its window in calendar days, from 1 to 366: `{"MAPLE": 21, "RIVER": 30}`. Codes and ids are case-sensitive.
 
 Input that would need a guess exits 2 and names the row: an unknown jurisdiction, a repeated id, a negative amount, a thousands comma, a date that doesn't exist, a deduction without its own label and amount.
 
