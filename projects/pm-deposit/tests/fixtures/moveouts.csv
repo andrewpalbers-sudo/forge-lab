@@ -1,0 +1,5 @@
+id,unit,jurisdiction,move_out,deposit,deductions
+M01,1A,MAPLE,2026-11-24,1500.00,cleaning: 0.10; key copy: 0.20
+M02,1B,MAPLE,2026-11-23,1200.00,carpet: 350.00; paint: 125.50
+M03,2A,RIVER,2028-02-10,900,
+M04,2B,RIVER,2026-11-30,800.00,"doors, two: 640.00; drywall: 410.25"
