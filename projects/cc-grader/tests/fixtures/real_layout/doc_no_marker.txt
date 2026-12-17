@@ -1,0 +1,92 @@
+Morning Brief - Mon Mar 1, 2027 (America/Los_Angeles)
+Status: OK
+
+1. VERDICT
+Quiet morning. One reply is due before noon and nothing else is blocked.
+
+2. WORKERS (due since last brief)
+- Weekly Review: NOT STARTED (first run 2027-03-07)
+
+3. TODAY
+- 10:00 Study group (example.com invite)
+- Draft the retrieval write-up and leave the results table for the afternoon.
+- Compare the two chunk sizes from last week on the sample questions.
+- Book a room for the practice talk and send the host the title.
+- Renew the library loan before the desk closes.
+- Check that the backup of the notes folder finished overnight.
+- Read the second chapter of the statistics book and write three questions.
+- Clear the old branches from the practice project.
+- Plan the weekend hike and share the route with the group.
+- Test the new keyboard layout for an hour and note what slows typing.
+- Sort the receipts folder by month and delete duplicates.
+- Outline the next practice interview answer with one concrete result.
+- Water the plants on the balcony and refill the bird feeder.
+- Replace the bike light battery before the evening ride.
+- List the open questions for the reading group and rank them.
+- Try the shorter warm-up and record how the first run felt.
+- Tidy the desk drawer and recycle the dead pens.
+- Write a thank-you note to the workshop speaker.
+- Measure the shelf so the new one fits beside the window.
+- Review last month's reading list and drop anything not started.
+- Set the thermostat schedule for the coming week.
+- Label the spare cables and put the rest in the donation box.
+- Check the train times for Friday and pick a seat on the quiet side.
+- Copy the recipe notes into one page and mark the two that failed.
+- Back up the photos from the old phone before wiping it.
+- Rehearse the opening of the practice talk twice without slides.
+- Find a quieter cafe for the study group and suggest it.
+- Prune the bookmarks folder down to the links used this month.
+- Sharpen the kitchen knives and oil the cutting board.
+- Sketch.
+
+4. REPLIES NEEDED (oldest first)
+- Study group organiser: confirm Thursday.
+
+5. DRILL
+Today's question: when does chunk overlap hurt retrieval?
+
+Model answer outline:
+1. Overlap repeats text, so near-identical chunks can fill the top results.
+2. It also inflates the index and the cost of every rerank.
+3. It helps when an answer straddles a chunk boundary.
+4. Measure it: hold the questions fixed and vary only the overlap.
+
+6. MARKETS (as of 07:05 PT)
+- S&P 500: 6,012.40, source: Example Market Data, 07:05 PT
+
+7. FLAGS
+- None.
+
+RUN NOTES
+- The calendar read returned two events and one was a duplicate, so it was dropped.
+- The market page loaded on the second try after a timeout.
+- The worker ledger was read once and no row was missing.
+- The reply list came from synthetic threads and was sorted by age.
+- No source disagreed with another by more than the rounding shown.
+- The draft was shortened twice to stay under the limit.
+- The link check opened each address and found no redirect.
+- The drill question was picked from the weakest topic on the list.
+- The flag list was empty after the second pass, so it says none.
+- The title date was compared with the clock before saving.
+- The first draft repeated an event, and the repeat was removed.
+- The section order was compared with the list in the spec.
+- On review: the calendar read returned two events and one was a duplicate, so it was dropped.
+- On review: the market page loaded on the second try after a timeout.
+- On review: the worker ledger was read once and no row was missing.
+- On review: the reply list came from synthetic threads and was sorted by age.
+- On review: no source disagreed with another by more than the rounding shown.
+- On review: the draft was shortened twice to stay under the limit.
+- On review: the link check opened each address and found no redirect.
+- On review: the drill question was picked from the weakest topic on the list.
+- On review: the flag list was empty after the second pass, so it says none.
+- On review: the title date was compared with the clock before saving.
+- On review: the first draft repeated an event, and the repeat was removed.
+- On review: the section order was compared with the list in the spec.
+- Next time: the calendar read returned two events and one was a duplicate, so it was dropped.
+- Next time: the market page loaded on the second try after a timeout.
+- Next time: the worker ledger was read once and no row was missing.
+- Next time: the reply list came from synthetic.
+
+Self-check: 9/9
+Read: 2 minutes
+Friction: none

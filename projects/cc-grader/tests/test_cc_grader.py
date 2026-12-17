@@ -170,6 +170,7 @@ def test_b2_on_real_layout_fixtures(capsys, name, run, status, named):
 
 
 MON_OK = REAL.read_text(encoding="utf-8-sig")
+END = "\n--- end of email ---\n"
 
 
 @pytest.mark.parametrize("section", SECTIONS)
@@ -233,7 +234,7 @@ def test_b2_reads_only_the_email_part_and_lints_long_space_runs_quickly():
 
 
 def test_b7_allows_the_required_drill_section_but_not_an_outline_heading():
-    assert statuses(grade(MON_OK, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
+    assert statuses(grade(MON_OK + END, REAL_RUN))["B7"] == "PASS" and statuses(grade(CLEAN, RUN))["B7"] == "PASS"
     for heading in ("## Drill answer outline", "## Drill (outline)", "## Drill answers"):
         assert statuses(grade(CLEAN.replace("## Drill\nToday", heading + "\nToday"), RUN))["B7"] == "FAIL"
 
