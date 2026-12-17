@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Sequence
 
 PASS, FAIL = "PASS", "FAIL"
@@ -118,3 +119,28 @@ def _interval(values: list[float], tail: float) -> Interval:
     if not values:
         return Interval(None, None, 0)
     return Interval(percentile(values, tail), percentile(values, 100 - tail), len(values))
+
+
+def batch_corrected_rate(c: Confusion, batch_passes: int, batch_n: int) -> float | None:
+    """Corrected pass rate of a batch, with TPR and TNR from the labeled confusion matrix `c`.
+
+    Exact fractions, so rounding can't push TPR + TNR = 1 just above 1 and turn "undefined" into a number.
+    """
+    if not (c.tp + c.fn and c.tn + c.fp and batch_n):
+        return None
+    tpr, tnr = Fraction(c.tp, c.tp + c.fn), Fraction(c.tn, c.tn + c.fp)
+    rate = corrected_pass_rate(Fraction(batch_passes, batch_n), tpr, tnr)
+    return None if rate is None else float(rate)
+
+
+def bootstrap_batch(pairs: Sequence[Pair], batch: Sequence[str], resamples: int, seed: int, level: float = 0.95) -> Interval:
+    """Percentile interval for the batch's corrected rate; every resample redraws the labeled set and the batch."""
+    rng = random.Random(seed)
+    values: list[float] = []
+    for _ in range(resamples):
+        labeled = confusion(rng.choices(pairs, k=len(pairs)))
+        passes = rng.choices(batch, k=len(batch)).count(PASS)
+        rate = batch_corrected_rate(labeled, passes, len(batch))
+        if rate is not None:
+            values.append(rate)
+    return _interval(sorted(values), (1 - level) / 2 * 100)

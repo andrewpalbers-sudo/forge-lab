@@ -1,0 +1,14 @@
+items: 20
+confusion (rows judge, columns human):
+              human PASS  human FAIL
+  judge PASS           9           2
+  judge FAIL           3           6
+metric               value      95% interval (seed 0, 2000 resamples)
+  agreement            0.750      0.550 .. 0.950
+  kappa                0.490      0.091 .. 0.887
+  tpr                  0.750      0.500 .. 1.000
+  tnr                  0.750      0.429 .. 1.000
+  judge_pass_rate      0.550      0.350 .. 0.750
+  human_pass_rate      0.600      0.400 .. 0.800
+  corrected_pass_rate  0.600      0.400 .. 0.800  (defined in 1979/2000 resamples)
+FLAG: kappa 0.490 is below 0.61
