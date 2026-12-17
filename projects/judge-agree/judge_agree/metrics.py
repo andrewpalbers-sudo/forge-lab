@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from fractions import Fraction
 from typing import Sequence
 
 PASS, FAIL = "PASS", "FAIL"
@@ -122,15 +121,9 @@ def _interval(values: list[float], tail: float) -> Interval:
 
 
 def batch_corrected_rate(c: Confusion, batch_passes: int, batch_n: int) -> float | None:
-    """Corrected pass rate of a batch, with TPR and TNR from the labeled confusion matrix `c`.
-
-    Exact fractions, so rounding can't push TPR + TNR = 1 just above 1 and turn "undefined" into a number.
-    """
-    if not (c.tp + c.fn and c.tn + c.fp and batch_n):
-        return None
-    tpr, tnr = Fraction(c.tp, c.tp + c.fn), Fraction(c.tn, c.tn + c.fp)
-    rate = corrected_pass_rate(Fraction(batch_passes, batch_n), tpr, tnr)
-    return None if rate is None else float(rate)
+    """Corrected pass rate of a batch, with TPR and TNR from the labeled confusion matrix `c`."""
+    tpr, tnr = _ratio(c.tp, c.tp + c.fn), _ratio(c.tn, c.tn + c.fp)
+    return corrected_pass_rate(_ratio(batch_passes, batch_n), tpr, tnr)
 
 
 def bootstrap_batch(pairs: Sequence[Pair], batch: Sequence[str], resamples: int, seed: int, level: float = 0.95) -> Interval:

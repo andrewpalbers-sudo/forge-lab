@@ -71,6 +71,10 @@ def test_no_human_fail_leaves_tnr_undefined(tmp_path: Path, capsys: pytest.Captu
     assert "undefined (TPR or TNR is undefined)" in text
 
 
+def test_rate_is_undefined_when_tpr_plus_tnr_is_below_one() -> None:
+    assert batch_corrected_rate(Confusion(tp=4, fn=6, fp=5, tn=5), 11, 20) is None  # 0.4 + 0.5
+
+
 def test_tpr_plus_tnr_of_exactly_one_is_undefined_for_every_split() -> None:
     # TPR = a/n and TNR = (n-a)/n always sum to 1; float rounding must not make any of them look defined
     for n in range(1, 60):
