@@ -1,0 +1,63 @@
+{
+  "n": 20,
+  "confusion": {
+    "tp": 9,
+    "fn": 3,
+    "fp": 2,
+    "tn": 6
+  },
+  "metrics": {
+    "agreement": 0.75,
+    "kappa": 0.4897959183673469,
+    "tpr": 0.75,
+    "tnr": 0.75,
+    "judge_pass_rate": 0.55,
+    "human_pass_rate": 0.6,
+    "corrected_pass_rate": 0.6000000000000001
+  },
+  "kappa_floor": 0.61,
+  "kappa_flag": true,
+  "kappa_flag_reason": "kappa 0.490 is below 0.61",
+  "bootstrap": {
+    "resamples": 2000,
+    "seed": 0,
+    "level": 0.95,
+    "intervals": {
+      "agreement": {
+        "low": 0.55,
+        "high": 0.95,
+        "defined": 2000
+      },
+      "kappa": {
+        "low": 0.09067717996289473,
+        "high": 0.8865449709864609,
+        "defined": 2000
+      },
+      "tpr": {
+        "low": 0.5,
+        "high": 1.0,
+        "defined": 2000
+      },
+      "tnr": {
+        "low": 0.42857142857142855,
+        "high": 1.0,
+        "defined": 2000
+      },
+      "judge_pass_rate": {
+        "low": 0.35,
+        "high": 0.75,
+        "defined": 2000
+      },
+      "human_pass_rate": {
+        "low": 0.4,
+        "high": 0.8,
+        "defined": 2000
+      },
+      "corrected_pass_rate": {
+        "low": 0.3999999999999999,
+        "high": 0.8000000000000002,
+        "defined": 1979
+      }
+    }
+  }
+}

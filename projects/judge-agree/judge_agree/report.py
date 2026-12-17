@@ -4,7 +4,18 @@ from __future__ import annotations
 from dataclasses import asdict
 from typing import Any, Sequence
 
-from .metrics import KAPPA_FLOOR, METRICS, Pair, bootstrap, confusion, kappa_flag, metrics
+from .metrics import (
+    KAPPA_FLOOR,
+    METRICS,
+    PASS,
+    Pair,
+    batch_corrected_rate,
+    bootstrap,
+    bootstrap_batch,
+    confusion,
+    kappa_flag,
+    metrics,
+)
 
 DEFAULT_RESAMPLES = 2000
 DEFAULT_SEED = 0
@@ -37,6 +48,26 @@ def build_report(pairs: Sequence[Pair], resamples: int = DEFAULT_RESAMPLES, seed
     }
 
 
+def build_batch_report(
+    pairs: Sequence[Pair], batch: Sequence[str], resamples: int = DEFAULT_RESAMPLES, seed: int = DEFAULT_SEED
+) -> dict[str, Any]:
+    """Estimate the true pass rate of judge grades no human saw, from the judge's errors on the labeled set."""
+    c, passes = confusion(pairs), batch.count(PASS)
+    point = metrics(c)
+    corrected = batch_corrected_rate(c, passes, len(batch))
+    interval = asdict(bootstrap_batch(pairs, batch, resamples, seed, LEVEL))
+    if corrected is None:  # no estimate, so no interval, even if some resamples happened to give one
+        interval.update(low=None, high=None)
+    return {
+        "n": len(batch),
+        "observed_pass_rate": passes / len(batch),
+        "tpr": point["tpr"],
+        "tnr": point["tnr"],
+        "corrected_pass_rate": corrected,
+        "interval": {**interval, "resamples": resamples, "seed": seed, "level": LEVEL},
+    }
+
+
 def _fmt(value: float | None) -> str:
     return "undefined" if value is None else f"{value:.3f}"
 
@@ -59,4 +90,21 @@ def render_text(report: dict[str, Any]) -> str:
         lines.append(f"  {name:<20} {_fmt(report['metrics'][name]):<10} {span}")
     status = f"FLAG: {report['kappa_flag_reason']}" if report["kappa_flag"] else f"kappa at or above {report['kappa_floor']}"
     lines.append(status)
+    return "\n".join(lines)
+
+
+def render_batch(batch: dict[str, Any]) -> str:
+    iv = batch["interval"]
+    lines = [
+        f"batch items: {batch['n']} (judge grades only; TPR and TNR from the labeled file)",
+        f"  observed_pass_rate   {_fmt(batch['observed_pass_rate'])}",
+    ]
+    if batch["corrected_pass_rate"] is None:
+        reason = "TPR or TNR is undefined" if None in (batch["tpr"], batch["tnr"]) else "TPR + TNR is not above 1"
+        return "\n".join([*lines, f"  corrected_pass_rate  undefined ({reason})"])
+    span = f"{_fmt(iv['low'])} .. {_fmt(iv['high'])}"
+    lines.append(
+        f"  corrected_pass_rate  {_fmt(batch['corrected_pass_rate'])}      {span}"
+        f"  ({int(iv['level'] * 100)}% interval, defined in {iv['defined']}/{iv['resamples']} resamples)"
+    )
     return "\n".join(lines)

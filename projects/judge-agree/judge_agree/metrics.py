@@ -118,3 +118,22 @@ def _interval(values: list[float], tail: float) -> Interval:
     if not values:
         return Interval(None, None, 0)
     return Interval(percentile(values, tail), percentile(values, 100 - tail), len(values))
+
+
+def batch_corrected_rate(c: Confusion, batch_passes: int, batch_n: int) -> float | None:
+    """Corrected pass rate of a batch, with TPR and TNR from the labeled confusion matrix `c`."""
+    tpr, tnr = _ratio(c.tp, c.tp + c.fn), _ratio(c.tn, c.tn + c.fp)
+    return corrected_pass_rate(_ratio(batch_passes, batch_n), tpr, tnr)
+
+
+def bootstrap_batch(pairs: Sequence[Pair], batch: Sequence[str], resamples: int, seed: int, level: float = 0.95) -> Interval:
+    """Percentile interval for the batch's corrected rate; every resample redraws the labeled set and the batch."""
+    rng = random.Random(seed)
+    values: list[float] = []
+    for _ in range(resamples):
+        labeled = confusion(rng.choices(pairs, k=len(pairs)))
+        passes = rng.choices(batch, k=len(batch)).count(PASS)
+        rate = batch_corrected_rate(labeled, passes, len(batch))
+        if rate is not None:
+            values.append(rate)
+    return _interval(sorted(values), (1 - level) / 2 * 100)
