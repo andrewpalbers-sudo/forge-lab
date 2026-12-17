@@ -7,10 +7,11 @@ cd projects/judge-agree
 pip install -r requirements.txt
 python -m judge_agree tests/fixtures/mixed20.csv            # text report, exits 1 (kappa flagged)
 python -m judge_agree tests/fixtures/perfect.csv --json     # full JSON report, exits 0
+python -m judge_agree tests/fixtures/apply/labeled.csv --apply-to tests/fixtures/apply/batch.csv   # estimate a new batch
 python -m pytest -q          # or, from the repo root: pytest projects/judge-agree -q
 ```
 
-Options: `--json`, `--seed N` (default 0), `--resamples N` (default 2000). Exit code 0 when kappa is at least 0.61, 1 when the kappa flag is raised, 2 for bad input.
+Options: `--apply-to BATCH`, `--json`, `--seed N` (default 0), `--resamples N` (default 2000). Exit code 0 when kappa is at least 0.61, 1 when the kappa flag is raised, 2 for bad input.
 
 ## Input
 
@@ -39,6 +40,14 @@ Any metric that would divide by zero is reported as `undefined` (JSON `null`): k
 
 The **kappa flag** is raised when kappa is below 0.61 (below "substantial" agreement) or undefined.
 
-**About the corrected rate.** On the labeled set itself it always equals the human pass rate; that is an identity, not a coincidence. Its use is the next step: once TPR and TNR are measured here, the same formula turns the judge's pass rate on a larger, unlabeled batch into an estimate of the true pass rate. For the same reason its interval here is just the human pass rate's interval; the `tpr` and `tnr` intervals are the ones that show how much that later estimate can be trusted at this sample size.
+**About the corrected rate.** On the labeled set itself it always equals the human pass rate; that is an identity, not a coincidence. Its use is the next step, `--apply-to`. For the same reason its interval here is just the human pass rate's interval; the `tpr` and `tnr` intervals are the ones that show how much that later estimate can be trusted at this sample size.
+
+## A batch no human graded (`--apply-to`)
+
+`--apply-to batch.csv` (columns `id`, `judge`; same strict rules, a bad file exits 2) takes TPR and TNR from the labeled file and corrects the judge's pass rate on the batch with the formula above. The example: the judge passed 55% of 20 new items, but at TPR 0.9 and TNR 0.8 that implies about 50% truly pass.
+
+The report gains a batch section (JSON key `apply_to`): `observed_pass_rate`, `tpr`, `tnr`, `corrected_pass_rate` and a 95% seeded bootstrap `interval`, with `defined` counting the resamples that gave a rate. Each resample redraws both the labeled set and the batch, so the interval includes the uncertainty in TPR and TNR; in the example it runs from 0.000 to 0.873, which says 30 labeled items are too few to trust the 50%. When TPR + TNR <= 1 the rate is `undefined` and no interval is given.
+
+The estimate assumes the judge errs on the batch as often as it did on the labeled set, so label a random sample of the same kind of items. The exit code still reflects only the kappa flag.
 
 All fixtures are synthetic.
