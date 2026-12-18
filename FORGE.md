@@ -69,6 +69,13 @@ Duplicates: if two open PRs build the same task ID, review only the older one. C
 2. Read from Drive (read only): GOALS, RULES, the newest AI Edge, Side-Income Finder, Weekly Review, Morning Brief and Forge report Docs. Use only what serves the mission; never copy personal data into the repos.
 3. Research the web (at most 10 searches): what current AI-engineer and forward-deployed portfolios show, new techniques from this week's AI news worth implementing, and pain points of small property managers.
 4. Write up to 8 new ideas in BACKLOG.md with scores. Promote ideas scoring 8 or more into the right TASK.md until each repo has at least 4 ready tasks, adding at most 6 per run. Keep at least one non-doc-assistant project moving. Drop backlog ideas older than 30 days that never reached 8.
+   Before a task goes into TASK.md, read its Done check as someone trying to pass it with broken code, and rewrite it until every line below that applies holds:
+   - Every metric the command prints has a threshold that fails the check, and every behavior in the description has a test that fails without it.
+   - A fake client or stub used for a score never reads the labels or expected answers.
+   - A filter, match or grouping rule has a negative case (what must not match) on top of its positive one.
+   - A rule with a priority, budget or tie says what wins when both sides apply, and tests that case.
+   - Every field, id or output the task names exists in the code on main (grep for it) or the task says to add it.
+   - A new path into existing behavior says how it interacts with options already on main (access scopes, feature flags, paid calls) and tests the combination.
 5. Housekeeping in the same PR: mark tasks `[x] (PR #n)` whose `[loop]` PR has merged; move `progress/*.md` entries into PROGRESS.md in date order (then delete those files); and **promote lessons**: any Lesson that appears in two or more entries, or that came from a Gatekeeper rejection, goes into the Lessons list at the top of PROGRESS.md in one line. Keep at most 15 Lessons; merge overlapping ones and drop any already enforced by a test or by forge_check. This is how Forge learns: every Builder run reads those Lessons first.
 6. Keep `SHOWCASE.md` in forge-lab current: one line per merged `[loop]` PR in either repo, newest first, under a heading per project: what it does, in plain words a recruiter understands, with the PR link. This is Andrew's portfolio page for everything Forge built.
 7. One branch `scout/<YYYY-MM-DD>` per repo you changed; PR titled `[scout] <date>: <n> tasks`, body listing each task with its score reasoning and each lesson promoted.
