@@ -5,7 +5,7 @@ B1  the Doc name (--doc-name) is "YYYY-MM-DD - Morning Brief - OK|FAILED", its d
 B2  these sections appear once each, in order: VERDICT, WORKERS, TODAY, REPLIES NEEDED, DRILL, MARKETS
     (required Monday to Friday, optional at the weekend), FLAGS; other headings are ignored
 B3  the email text is fewer than 450 words (tokens with a letter or digit)
-B5  every market line has a source and a time, or says UNAVAILABLE
+B5  every market line has a source and a time, or says UNAVAILABLE with a reason (markets.py); SKIP when markets are closed
 B6  no worker is marked FAILED before its first run date; SKIP when a FAILED worker has no known first run
 B7  no drill outline in the email-bound text (it belongs after the end-of-email line)
 X1  the last three non-blank lines of the whole file are Self-check:, Read:, Friction: in that order (this
@@ -21,6 +21,7 @@ from datetime import date, datetime
 
 from .brief import Brief, parse_brief, section_body, split_sections
 from .email_text import CLOSING, EmailText, find_email_text, has_doc_only_label
+from .markets import grade_market_lines
 
 SECTIONS = ("VERDICT", "WORKERS", "TODAY", "REPLIES NEEDED", "DRILL", "MARKETS", "FLAGS")
 WEEKDAY_SECTION = "MARKETS"  # required Monday to Friday only
@@ -29,8 +30,6 @@ NO_EMAIL = "email text not available"
 _TITLE = re.compile(r"^#*\s*Morning Brief\s*[-–—:]\s*(.+?)(?:\s*\([^()]*\))?\s*$", re.I)  # "(America/Los_Angeles)" note ignored
 DOC_NAME = re.compile(r"^(?P<date>\d{4}-\d{2}-\d{2}) - Morning Brief - (?P<word>OK|FAILED)$")
 _STATUS = re.compile(r"^\s*Status:\s*(?P<word>[A-Za-z]*)")  # empty word: a bare "Status:" line
-_TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
-_SOURCE = re.compile(r"\bsource:\s*\S", re.I)
 # "- Name: STATUS tail" or "Name (note): STATUS tail"; the bullet is optional
 _WORKER = re.compile(r"^(?:[-*•]\s+)?(?P<name>[^:()]+?)\s*(?P<note>\([^()]*\))?\s*:\s*(?P<status>[A-Z][A-Z ]*[A-Z])\b(?P<tail>.*)$")
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -67,10 +66,6 @@ class Report:
 
     def to_dict(self) -> dict:
         return {"ok": self.ok, "checks": [asdict(c) for c in self.checks], "self_check": self.self_check}
-
-
-def _bullets(lines: list[str]) -> list[str]:
-    return [l.strip() for l in lines if re.match(r"^\s*[-*]\s+\S", l)]
 
 
 def parse_date(text: str) -> date | None:
@@ -166,14 +161,12 @@ def check_length(email: EmailText | None) -> CheckResult:
     return CheckResult("B3", status, f"{n} email words, limit: fewer than {MAX_EMAIL_WORDS}{source}")
 
 
-def check_markets(brief: Brief) -> CheckResult:
-    lines = _bullets(brief.sections.get("Markets", []))
-    if not lines:
-        return CheckResult("B5", "SKIP", "no market lines")
-    bad = [l for l in lines if "UNAVAILABLE" not in l and not (_SOURCE.search(l) and _TIME.search(l))]
-    if bad:
-        return CheckResult("B5", "FAIL", f"{len(bad)} market line(s) without source and time: {bad[0][:80]!r}")
-    return CheckResult("B5", "PASS", f"{len(lines)} market lines sourced or UNAVAILABLE")
+def check_markets(brief: Brief, run_date: date | None) -> CheckResult:
+    section = section_body([" ".join(l.split()) for l in brief.email_lines], WEEKDAY_SECTION)
+    if section is None:
+        weekend = run_date is not None and run_date.weekday() >= 5
+        return CheckResult("B5", "SKIP", f"no {WEEKDAY_SECTION} section" + (" (weekend)" if weekend else " (see B2)"))
+    return CheckResult("B5", *grade_market_lines(section))
 
 
 def _nearest_year(month: int, day: int, run_date: date) -> date:
@@ -340,7 +333,7 @@ def grade(text: str, run_date: date | None = None, first_runs: dict[str, date] |
         check_doc_name(brief, doc_name, run_date),
         check_sections(brief, run_date),
         check_length(email_text),
-        check_markets(brief),
+        check_markets(brief, run_date),
         check_workers(brief, run_date, first_runs or {}),
         check_drill(email_text),
         check_closing(brief),
