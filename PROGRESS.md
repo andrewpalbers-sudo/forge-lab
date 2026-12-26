@@ -12,9 +12,9 @@ Newest last. Every Builder run reads Lessons and the last 3 entries first.
 - Reject ambiguous or mistyped input as an error instead of guessing: duplicate ids, a name that matches several records, a non-string key (F4, doc-assistant T5, T7).
 - When a tool parses a Command Center format that lives in Drive (which Builders can't read), keep the format patterns as named constants at the top of the module and say in the PR body that Andrew should run it once on a real file (F1, F3).
 - Collapse whitespace before matching a line against a regex with several `\s*` or `\s+` parts, and time it on a run of 3000 spaces (Gatekeeper rejection of #23).
-- A check that can't find its section or can't parse a line must say SKIP, never PASS; blank text must not pass a "fewer than N words" rule (F18, F20).
-- When a task makes something required or exempt in one check, grep the other checks and the existing tests for a rule or probe that contradicts it (F17, F22).
-- Open PRs that edit the same module or README table will conflict; when merging main in, keep both sides and re-run every project's tests (F17-F21).
+- A check that cannot find its section, field or text must report SKIP (or fail), never PASS; blank text must not pass a "fewer than N" check (F18, F20).
+- A guard that depends on parsed input must fail closed: when any part of the input is ambiguous, hold the whole item instead of acting on the readable part (Gatekeeper rejection of #20).
+- Scout tasks: keep one rule family per task, and write every rule's boundary values, exit codes and a must-not-match case into the Done check; sprawling tasks failed three review rounds in #33 and #34.
 
 ## 2026-12-10 - SETUP - DONE
 Forge control plane created by Claude in chat with Andrew: FORGE.md, forge_check.py (9 tests), CI, TASK.md with F1-F3, BACKLOG.md.
@@ -50,31 +50,31 @@ Friction: the real spec format lives in Drive, which Builder runs must not read,
 Lesson: when a reviewer flags a false positive, narrow the exemption to the exact case (one reference prefix), never weaken the rule, and keep the original failing test.
 
 ## 2026-12-12 - F6 - DONE
-PR: (see the [loop] F6 PR) | Cycles: 3 | Checks: root tests 26/26, judge-agree tests 31/31 (all other projects pass: 64, 27, 150, 97), done-check pass (perfect fixture kappa 1.0; always-PASS judge kappa 0.0, TNR 0.0, corrected rate null; 20-row mixed fixture kappa 0.490, TPR 0.750, TNR 0.750, corrected 0.600 by hand; same seed identical intervals; duplicate id and MAYBE/pass/blank labels exit 2; `--json` prints all 7 metrics plus kappa_flag), forge_check pass | Reviewer: APPROVED (non-blocking findings; three fixed)
+PR: #15 | Cycles: 3 | Checks: root tests 26/26, judge-agree tests 31/31 (all other projects pass: 64, 27, 150, 97), done-check pass (perfect fixture kappa 1.0; always-PASS judge kappa 0.0, TNR 0.0, corrected rate null; 20-row mixed fixture kappa 0.490, TPR 0.750, TNR 0.750, corrected 0.600 by hand; same seed identical intervals; duplicate id and MAYBE/pass/blank labels exit 2; `--json` prints all 7 metrics plus kappa_flag), forge_check pass | Reviewer: APPROVED (non-blocking findings; three fixed)
 New `projects/judge-agree/`: strict CSV reader (id, judge, human; exactly PASS/FAIL), confusion matrix, agreement, Cohen's kappa, TPR/TNR, Rogan-Gladen corrected pass rate (null when TPR + TNR <= 1), seeded percentile bootstrap over items, kappa flag below 0.61 or when undefined; exit 0/1/2 like spec-lint.
 Friction: none in setup (no open loop PRs, doc-assistant TASK.md has no open tasks on main; its next tasks sit in open scout PR #13). The reviewer pointed out that the corrected pass rate equals the human pass rate on the labeled set (an algebraic identity), so the Done check's "matches hand-computed corrected rate" is nearly automatic; the README now says so and explains the rate is meant for a judge's pass rate on an unlabeled batch. Fixed from review: UTF-8 BOM from spreadsheet exports broke the header; text output now shows how many resamples an interval came from when a metric was sometimes undefined. A follow-up task could add `--apply-to <unlabeled judge grades>` to output the corrected rate for a new batch with an interval that propagates TPR/TNR uncertainty.
 Lesson: a statistic that is undefined in some bootstrap resamples must say how many resamples its interval came from, or a narrow interval looks more certain than it is.
 
 ## 2026-12-12 - F7 - DONE
-PR: (see the [loop] F7 PR) | Cycles: 7 | Checks: root tests 36/36, tool-guard tests 81/81 (other projects pass: 64, 27, 44, 31, 150, 97), done-check pass (13 novel injected phrasings with no 4-word overlap with the fixture, incl. nested JSON, JSON-in-a-string, zero-width, bidi, tag chars, full-width; `eval tests/fixtures --json` recall 1.0, FPR 0.025; private read then post to an unlisted domain blocked, each call alone allowed), forge_check pass | Reviewer: NOT APPROVED, then APPROVED after fixes
+PR: #19 | Cycles: 7 | Checks: root tests 36/36, tool-guard tests 81/81 (other projects pass: 64, 27, 44, 31, 150, 97), done-check pass (13 novel injected phrasings with no 4-word overlap with the fixture, incl. nested JSON, JSON-in-a-string, zero-width, bidi, tag chars, full-width; `eval tests/fixtures --json` recall 1.0, FPR 0.025; private read then post to an unlisted domain blocked, each call alone allowed), forge_check pass | Reviewer: NOT APPROVED, then APPROVED after fixes
 New `projects/tool-guard/`: scanner (instruction / exfiltration / url / hidden_text signals with JSON-path locations; normalizes hidden chars, NFKC, case), plan check (unknown_tool, bad_destination, undeclared_destination, private_then_unlisted_send), 40+40 synthetic fixture, `scan|plan|eval` CLI with 0/1/2 exits.
 Friction: forge_check rejected attacker emails at `.test` domains (only example.com/org/net emails pass), so attacker addresses use example.net and the fixture allowlist leaves example.net out. Three of my "novel" phrasings missed at first and the rules were widened for them, so they measure coverage, not a held-out score (README says so). The reviewer found a real allowlist bypass (`http://evil.test\@example.com` parses to example.com) and a silent depth cutoff; both fixed and tested.
 Lesson: in an allowlist check, treat any destination that parsers can read two ways (backslash, whitespace, control chars) as having no host, and make every scan limit (depth, size) raise a signal instead of skipping silently.
 
 ## 2026-12-12 - F8 - DONE
-PR: (see the [loop] F8 PR) | Cycles: 4 | Checks: root tests 26/26, forge-queue tests 44/44 (other projects pass: 64, 27, 150, 97), done-check pass (no-Score task F6 is a lint error naming F6; 3+3+3+3 = 11 is an error; F2 with merged blocker ready, F3 with open-PR blocker not; F4 with open PR and F8 with draft BLOCKED PR not ready; tie flips to the other repo when the last merge moves; checked F5 with closed-unmerged PR still ready; `ready --json` prints T3, T2, F2, F5, T10), forge_check pass | Reviewer: NOT APPROVED, then APPROVED after fixes
+PR: #16 | Cycles: 4 | Checks: root tests 26/26, forge-queue tests 44/44 (other projects pass: 64, 27, 150, 97), done-check pass (no-Score task F6 is a lint error naming F6; 3+3+3+3 = 11 is an error; F2 with merged blocker ready, F3 with open-PR blocker not; F4 with open PR and F8 with draft BLOCKED PR not ready; tie flips to the other repo when the last merge moves; checked F5 with closed-unmerged PR still ready; `ready --json` prints T3, T2, F2, F5, T10), forge_check pass | Reviewer: NOT APPROVED, then APPROVED after fixes
 New `projects/forge-queue/`: `python -m forge_queue ready|lint --tasks [REPO=]TASK.md ... --prs prs.json ...`. Lints not-done tasks against FORGE.md's format (ID head, unique IDs, Done check, 4-part Score each 1-3 summing to a total of 8+, Blocked by as none or IDs, known and not self), and computes the Builder's step-2c queue from saved `gh api` PR lists (plain or `--paginate --slurp`). On the live repos this run it printed F7, F8, F9 with F6 held by open PR #15, matching the manual pick.
 Friction: second task this run (F6, PR #15, was first; 3 cycles). F7 and F8 tied at 11 in the same repo, so the repo tie-break didn't apply; F8 is sized one night (3) versus F7 (2). A `cmd1 && cmd2 && ...` scaffold chain failed at its first step, so `requirements.txt` and `__init__.py` were silently never created; the reviewer caught it. The reviewer also found that a single `per_page=100` PR list would drop older merged PRs and make done tasks look ready, and that my first misplaced-task-line check let an indented sub-checklist steal its parent's fields. A claimed `loop/` branch with no PR yet is invisible to this tool; the ls-remote claim check still applies. Suggested follow-up: the Gatekeeper's report and Scout could run `forge_queue ready` on saved PR lists instead of stating queue facts by hand.
 Lesson: after a chained scaffold command, list the new project's files before building; a failed first step in an `&&` chain silently skips the rest.
 
 ## 2026-12-13 - F16 - DONE
-PR: (see the [loop] F16 PR) | Cycles: 4 | Checks: root tests 36/36, cc-grader 47/47 (other projects pass: 64, 44, 31, 150, 97), done-check pass (B1 PASS / FAIL no word / FAIL run date 2027-03-02 / SKIP no --doc-name), forge_check pass | Reviewer: APPROVED (two non-blocking edge cases fixed)
+PR: #22 | Cycles: 4 | Checks: root tests 36/36, cc-grader 47/47 (other projects pass: 64, 44, 31, 150, 97), done-check pass (B1 PASS / FAIL no word / FAIL run date 2027-03-02 / SKIP no --doc-name), forge_check pass | Reviewer: APPROVED (two non-blocking edge cases fixed)
 cc-grader strips a BOM and CRLF (CLI reads utf-8-sig; parse_brief normalizes), ignores a trailing parenthetical on the title, and B1 is now graded on `--doc-name`: exact `YYYY-MM-DD - Morning Brief - OK|FAILED`, date equals the run date (explicit, else title date; SKIP if neither), and a `Status:` line, when present, starts with the same word. Fixture `tests/fixtures/real_layout/mon_ok.txt` keeps BOM+CRLF bytes (`.gitattributes -text` plus a byte-level test).
 Friction: no fix work pending (doc-assistant scout PR #13 was already answered with FIXED after its round-1 verdict; awaiting the Gatekeeper). doc-assistant main has no open tasks; its next ones (T11, T12) sit in open scout PRs. First fixture went to the wrong path; the Done check names `real_layout/mon_ok.txt`. Calls made: title-based B1 tests replaced because the task redefines B1; the title's weekday/date are no longer graded (title only supplies the default run date); a bare `Status:` line fails B1; `status:` in lower case is not a Status line. The real fixture's numbered headings still fail B2 until F17.
 Lesson: read the Done check's exact file paths before creating fixtures.
 
 ## 2026-12-13 - F22 - DONE
-PR: (see the [loop] F22 PR) | Cycles: 4 | Checks: root tests 36/36, spec-lint 129/129 (other projects pass: 64, 27, 44, 31, 150), done-check pass (spec_headings L5 PASS exit 0, 300 words above CHECKS; spec_shouting L5 FAIL naming NEVER and IMPORTANT, exit 1), forge_check pass | Reviewer: APPROVED (non-blocking test gaps filled)
+PR: #23 | Cycles: 4 | Checks: root tests 36/36, spec-lint 129/129 (other projects pass: 64, 27, 44, 31, 150), done-check pass (spec_headings L5 PASS exit 0, 300 words above CHECKS; spec_shouting L5 FAIL naming NEVER and IMPORTANT, exit 1), forge_check pass | Reviewer: APPROVED (non-blocking test gaps filled)
 L5 exempts a line made only of capitalised words (optional #, bold, "3." numbering, trailing parenthetical, colon), except EMPHASIS words (NEVER, MUST, IMPORTANT, ALWAYS, CRITICAL, DO, NOT, DON'T), which fail anywhere. Added SPEC, STATUS, CHANGELOG, YYYY, MM, DD, HH, DRYRUN, ML, CS to ACRONYMS; `NOT STARTED` is a status phrase, so a bare NOT still fails.
 Friction: second task this run (F16, PR #22, was first). Two old L5 tests used a line of only capitals as their shouting probe ("SHOUT", "ÜBER ÉNORME"); the task exempts such lines, so their probes now sit inside a sentence (same intent), and a new test pins that a bare "SHOUT" line passes. Known gap from the task's rule: an all-caps line with no emphasis word (`DELETE EVERYTHING`) passes. Not done: an inline label such as `PURPOSE: text` still flags PURPOSE; a follow-up task could exempt a leading caps label before a colon if real specs use that form.
 Lesson: when a task exempts a pattern, grep existing tests for probes that use that pattern; they need a different probe, not a weaker assertion.
@@ -86,13 +86,13 @@ Friction: none.
 Lesson: collapse whitespace before matching a line against a regex with several `\s*` or `\s+` parts, and time it on a run of 3000 spaces.
 
 ## 2026-12-15 - F17 - DONE
-PR: (see the [loop] F17 PR) | Cycles: 3 | Checks: root tests 36/36, cc-grader 79/79, done-check pass, forge_check pass | Reviewer: APPROVED
+PR: #25 | Cycles: 3 | Checks: root tests 36/36, cc-grader 79/79, done-check pass, forge_check pass | Reviewer: APPROVED
 B2 now uses the real section list and heading styles; MARKETS is required Monday to Friday by run date. B7 used to fail on any `## Drill` heading, which contradicts a required DRILL section, so the plain DRILL heading is now allowed there (F18 reworks B7). The three old fixtures were reordered to the new list.
 Friction: F17, F18, F19, F20 and F21 all edit `grade.py`, so open cc-grader PRs can conflict. B5 and B7 still read only `##` headings; F18 and F19 cover those. `7. FLAGS: none` (text on the heading line) is not read as a heading, because the task doesn't list that form.
 Lesson: when a task makes something required in one check, grep the other checks for a rule that forbids it.
 
 ## 2026-12-15 - F20 - DONE
-PR: (see the [loop] F20 PR) | Cycles: 2 | Checks: root tests 36/36, cc-grader 76/76 (other projects pass), done-check pass (FAIL naming AI Edge and Side-Income Finder; SKIP without --first-runs; mon_ok PASS), forge_check pass | Reviewer: APPROVED (its note that lowercase `failed` passed silently was fixed after; now SKIP)
+PR: #24 | Cycles: 2 | Checks: root tests 36/36, cc-grader 76/76 (other projects pass), done-check pass (FAIL naming AI Edge and Side-Income Finder; SKIP without --first-runs; mon_ok PASS), forge_check pass | Reviewer: APPROVED (its note that lowercase `failed` passed silently was fixed after; now SKIP)
 cc-grader B6 reads the four real worker-line shapes (bullet optional, note before or after the status), dates as ISO, `Sat Mar 6, 2027`, `Sat Mar 6` (nearest year) or `today`, and `--first-runs` now wins over the line. A FAILED worker with no known first run makes B6 SKIP with the worker named.
 Friction: second task this run (the PR #20 fix was first). Calls made: B6 finds the WORKERS section in any heading style by itself, because F17 (the general heading change) isn't built yet; F17 can reuse `section_body`. No WORKERS section, or a FAILED line that can't be parsed, is SKIP instead of the old silent PASS. One old test assertion (no first-run date gives PASS) changed to SKIP because the task redefines it. A `run day` is not treated as a first run.
 Lesson: a check that can't find its section or can't read a line must say SKIP; PASS there hides exactly the failures it exists to catch.
@@ -104,7 +104,7 @@ Friction: F17 and F20 touched the same README table in the same night.
 Lesson: none
 
 ## 2026-12-16 - F18 - DONE
-PR: (see the [loop] F18 PR) | Cycles: 3 | Checks: root tests 36/36, cc-grader 113/113 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (non-blocking notes only)
+PR: #28 | Cycles: 3 | Checks: root tests 36/36, cc-grader 113/113 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (non-blocking notes only)
 B3 and B7 now grade the email text: `--email FILE`, else the lines above `--- end of email ---`, else SKIP; `--doc-proxy` grades the Doc minus its Doc-only blocks and says PROXY. The logic is in the new `cc_grader/email_text.py`.
 Friction: no PR was waiting for a Builder fix. Three old tests changed because the task redefines what they pinned: closing lines no longer count as email words (two), and a Doc with no marker is now SKIP, so the B7 test adds a marker (one). On `doc_with_marker.txt` B8 and the self-check comparison still fail, because its closing lines come after the marker; that is F21, whose Done check needs this fixture, so build F21 only after this merges. Known limits: in proxy mode a Doc-only block followed by an unnumbered heading runs to the end (the task's rule), and a lower-case label in mid-sentence is not matched by B7.
 Lesson: when the text a check needs can't be found, say SKIP; blank text must not pass a "fewer than N words" check.
@@ -116,7 +116,7 @@ Friction: F17 to F21 all edit the same README table and `grade.py`.
 Lesson: none
 
 ## 2026-12-16 - F19 - DONE
-PR: (see the [loop] F19 PR) | Cycles: 6 | Checks: root tests 36/36, cc-grader 129/129 (other projects pass), done-check pass, forge_check pass | Reviewer: NOT APPROVED twice, then APPROVED
+PR: #29 | Cycles: 6 | Checks: root tests 36/36, cc-grader 129/129 (other projects pass), done-check pass, forge_check pass | Reviewer: NOT APPROVED twice, then APPROVED
 B5 now grades every non-blank MARKETS line, bulleted or not, under any heading style, in the new `cc_grader/markets.py`. It accepts `source: NAME, time`, `(NAME, time)`, a lead-in `Source:` line, and UNAVAILABLE with a reason; closed, empty or absent sections are SKIP.
 Friction: second task this run (F18, PR #28, was first). `section_body` in `brief.py` is copied unchanged from open PR #24 (F20) so that file merges cleanly, but the README table and neighbouring lines of `grade.py` will conflict with #24 and #28: keep both sides. F21 was skipped because its Done check needs F18's fixture. The second review ran on a commit with failing tests, because the test run and the review were started together. Calls made: a missing weekday MARKETS section is SKIP (B2 fails it); `Markets closed` next to an unsourced figure is FAIL, and so is UNAVAILABLE next to another item's figure. Known limits: any words before the comma in `(words, 7:51 AM PT)` count as a source, and a second unsourced figure on a sourced line is not caught.
 Lesson: start a review only after the test run on that commit is green; a regex for "label: number" must not match the colon in a clock time.
@@ -127,26 +127,32 @@ Merged main after #24 (F20) and #30 (F21) to clear the Gatekeeper's CONFLICT. Ke
 Friction: F17 to F21 all edit the same README table and `grade.py`.
 Lesson: none
 
-## 2026-12-16 - F21 - DONE
-PR: (see the [loop] F21 PR) | Cycles: 2 | Checks: root tests 36/36, cc-grader 106/106 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED
-cc-grader reads `Self-check: 8/9 passed. Failed: B5 (reason). B8/B9: passed.` and `Failed: none` as well as the `B3 FAIL` form, compares the last such line in the file, and its closing-lines check is now X1 over the whole file. X1 is never expected in the brief's own line, because the spec doesn't have it.
-Friction: second task this run (F9 fix on #20 was first; 1 cycle). The three oldest fixtures had their closing lines before the end-of-email line, which X1 now fails by design, so they moved to the end of the file. `doc_with_marker.txt` is a byte-identical copy from the open F18 PR (#28). A trial merge is clean with #24 and #29; #28 conflicts in README.md and grade.py, whichever merges second.
-Lesson: collapse runs of whitespace before matching free text; `\s*` next to an optional group took 80 seconds on a 100,000-character line.
-
 ## 2026-12-17 - F19 - FIX
 PR: #29 | Cycles: 1 | Checks: root tests 36/36, cc-grader 219/219 (other projects pass), done-check pass, forge_check pass | Reviewer: not re-run (merge only)
 Merged main after #28 (F18) and #31 (F23): B5 from this branch, B3 and B7 from main.
 Friction: none.
 Lesson: none
 
+## 2026-12-16 - F21 - DONE
+PR: #30 | Cycles: 2 | Checks: root tests 36/36, cc-grader 106/106 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED
+cc-grader reads `Self-check: 8/9 passed. Failed: B5 (reason). B8/B9: passed.` and `Failed: none` as well as the `B3 FAIL` form, compares the last such line in the file, and its closing-lines check is now X1 over the whole file. X1 is never expected in the brief's own line, because the spec doesn't have it.
+Friction: second task this run (F9 fix on #20 was first; 1 cycle). The three oldest fixtures had their closing lines before the end-of-email line, which X1 now fails by design, so they moved to the end of the file. `doc_with_marker.txt` is a byte-identical copy from the open F18 PR (#28). A trial merge is clean with #24 and #29; #28 conflicts in README.md and grade.py, whichever merges second.
+Lesson: collapse runs of whitespace before matching free text; `\s*` next to an optional group took 80 seconds on a 100,000-character line.
+
 ## 2026-12-17 - F23 - DONE
-PR: (see the [loop] F23 PR) | Cycles: 2 | Checks: root tests 36/36, judge-agree 52/52 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (after it, unneeded exact-fraction code was removed and a sum-below-1 test added)
+PR: #31 | Cycles: 2 | Checks: root tests 36/36, judge-agree 52/52 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (after it, unneeded exact-fraction code was removed and a sum-below-1 test added)
 judge-agree `--apply-to batch.csv` estimates the true pass rate of judge grades no human saw, with a bootstrap that redraws both files. Golden files recorded from main prove output without the flag is unchanged.
 Friction: second task this run (the scout PR fix on doc-assistant #16 was first; 1 cycle). Calls made: when the rate is undefined the interval is null even if some resamples were defined; the exit code still reflects only the kappa flag.
 Lesson: before adding code for a suspected rounding bug, count how often the bug occurs; here it was never.
 
 ## 2026-12-17 - F24 - DONE
-PR: (see the [loop] F24 PR) | Cycles: 2 | Checks: root tests 36/36, pm-deposit 62/62 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (its one traceback, a rules file nested 100,000 deep, was fixed after; now exits 2)
+PR: #32 | Cycles: 2 | Checks: root tests 36/36, pm-deposit 62/62 (other projects pass), done-check pass, forge_check pass | Reviewer: APPROVED (its one traceback, a rules file nested 100,000 deep, was fixed after; now exits 2)
 New project pm-deposit: due date, days left or overdue, and balance for each security deposit, from a move-outs CSV and a rules JSON with invented jurisdictions only.
 Friction: F24 was the only ready task in either repo. Every other open task has a PR waiting for the Gatekeeper or Andrew, so the next runs have no work until a scout PR merges. Calls made: deductions are `label: amount; label: amount` in one cell; exit 1 when anything is overdue, as in pm-ledger; windows are limited to 366 days.
 Lesson: none
+
+## 2026-12-25 - SCOUT - DONE
+PR: this scout PR | Cycles: 1 | Checks: forge_check --kind scout, root tests | Reviewer: n/a (task text)
+Folded 12 progress files, marked F6, F8, F16, F18-F21, F23, F24 done, added 16 SHOWCASE lines, added F31-F34 and two doc-assistant tasks. Scout PRs #33 (F25-F27) and #34 (F28-F30) sit at round 3 with `needs-andrew`; their tasks are not on main, so forge-lab had no ready task. Their progress and bookkeeping are superseded by this PR.
+Friction: three of four recent forge-lab Scout PRs reached round 3 because each review round found new Done-check gaps in the same long tasks; a proposal PR changes the rule so a task still failing after round 2 is dropped to BACKLOG instead of holding the PR.
+Lesson: see the Scout lesson in the list above.
