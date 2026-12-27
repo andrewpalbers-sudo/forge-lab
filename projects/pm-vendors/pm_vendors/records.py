@@ -73,17 +73,30 @@ def _row(raw: dict[str, str], where: str) -> Order:
     return Order(order_id, vendor_id, opened, completed, estimate, invoice, _callback(raw["callback"], where))
 
 
-def parse_orders(text: str) -> list[Order]:
+def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
+    """Header and (line number, row) pairs; any csv-level error becomes an OrderError."""
     reader = csv.DictReader(io.StringIO(text))
-    missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
+    try:
+        header = list(reader.fieldnames or [])
+        rows = [(reader.line_num, raw) for raw in reader]
+    except csv.Error as e:
+        raise OrderError(f"not a readable CSV: {e}") from None
+    return header, rows
+
+
+def parse_orders(text: str) -> list[Order]:
+    header, rows = _read_rows(text)
+    missing = [c for c in COLUMNS if c not in header]
     if missing:
         raise OrderError(f"missing column(s): {', '.join(missing)}")
     orders: list[Order] = []
     seen: set[str] = set()
-    for raw in reader:
-        where = f"line {reader.line_num}"
+    for line, raw in rows:
+        where = f"line {line}"
         if any(raw.get(c) is None for c in COLUMNS):
             raise OrderError(f"{where}: too few fields")
+        if None in raw:
+            raise OrderError(f"{where}: too many fields")
         order = _row(raw, where)
         if order.order_id in seen:
             raise OrderError(f"{where}: duplicate order_id {order.order_id!r}")

@@ -95,7 +95,7 @@ def test_vendor_failing_both_rules_shows_both_reasons(card):
 
 def test_open_order_counts_only_in_open_and_blank_invoice_left_out(card):
     rows = orders("V1", 2, invoices=["200.00", ""])
-    rows += "O1,V1,2026-11-01,,100.00,500.00,yes\n"  # open: its invoice and callback count nowhere
+    rows += "O1,V1,2026-11-01,,100.00,100.00,yes\n"  # open, invoice not over: counting it would give 0.5
     row = vendor(card(rows, flags=("--min-jobs", "1")), "V1")
     assert (row["completed"], row["open"]) == (2, 1)
     assert row["over_estimate_rate"] == 1.0  # 1 over of 1 invoiced; the blank invoice is not in the denominator
@@ -177,3 +177,13 @@ def test_unreadable_file_exits_2(tmp_path, capsys):
 def test_min_jobs_must_be_positive(card):
     code, _, _ = card(orders("V1", 1), flags=("--min-jobs", "0"))
     assert code == 2
+
+
+def test_row_with_extra_fields_exits_2(card):
+    code, _, err = card("W1,V1,2026-11-01,,100.00,,no,stray\n")
+    assert code == 2 and "too many fields" in err
+
+
+def test_csv_parser_error_exits_2(card):
+    code, data, err = card("W1,V1,2026-11-01,,100.00,," + "x" * 200_000 + "\n")
+    assert code == 2 and data is None
