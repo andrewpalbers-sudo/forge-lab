@@ -1,0 +1,7 @@
+[
+  {"id": "going_concern", "text": "Does the filing express substantial doubt about the company's ability to continue as a going concern?"},
+  {"id": "material_weakness", "text": "Does the filing disclose a material weakness in internal control over financial reporting?"},
+  {"id": "pending_lawsuit", "text": "Does the filing disclose a pending lawsuit against the company?"},
+  {"id": "revenue_up", "text": "Did total revenue increase compared with the prior year?"},
+  {"id": "cash_dividend", "text": "Did the company declare or pay a cash dividend during the year?"}
+]
