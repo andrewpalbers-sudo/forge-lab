@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> int:
         print("only --fake is available offline; plug in a client implementing LLMClient", file=sys.stderr)
         return 2
     try:
-        text = args.jobs.read_text(encoding="utf-8")
+        text = args.jobs.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as e:
         print(f"cannot read {args.jobs}: {e}", file=sys.stderr)
         return 2

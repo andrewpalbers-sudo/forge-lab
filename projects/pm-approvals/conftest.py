@@ -1,4 +1,4 @@
-"""Lets `pytest projects/pm-vendors` run from the repo root as well as from this folder."""
+"""Lets `pytest projects/pm-approvals` run from the repo root as well as from this folder."""
 import sys
 from pathlib import Path
 

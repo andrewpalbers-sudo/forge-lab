@@ -12,10 +12,14 @@ from typing import Protocol
 
 from .jobs import Job
 
-# `$` then digits with optional thousands commas and optional decimals. Decimals other than
-# exactly two, or commas in the wrong places, make the amount unreadable (a fallback reason).
-_MONEY = re.compile(r"\$[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?(?![0-9])")
+# Every `$` in a draft must start a readable amount: `$` + digits with optional thousands
+# commas and an optional `.dd`. Anything else after a `$` (a space, `.99`, markup, other digit
+# scripts, trailing `,000` or `.75` groups, a `k` or `million` suffix) is an unreadable amount,
+# so the draft falls back rather than letting an amount go unchecked.
+_DOLLAR = re.compile(r"\$[0-9.,]*")
 _WELL_FORMED = re.compile(r"\$(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?")
+_SUFFIX = re.compile(r"\s*(?:k|m|mm|b|bn|thousand|million|billion)\b|[^\W_]", re.I)
+_REPLY_IDS = re.compile(r"\b(?:APPROVE|DECLINE)\s+([A-Za-z0-9_-]+)")
 _TOKEN_CHARS = "A-Za-z0-9_-"
 
 
@@ -44,6 +48,25 @@ def _amount_cents(token: str) -> int | None:
     return int(whole) * 100 + int(frac or 0)
 
 
+def scan_amounts(text: str) -> tuple[list[tuple[str, int | None]], str]:
+    """Every `$` amount as (token, cents or None if unreadable), and the text with them blanked.
+
+    A trailing `.` or `,` is sentence punctuation, not part of the amount.
+    """
+    amounts: list[tuple[str, int | None]] = []
+    blanked = text
+    for m in _DOLLAR.finditer(text):
+        token = m.group().rstrip(".,")
+        end = m.start() + len(token)
+        cents = _amount_cents(token)
+        suffix = _SUFFIX.match(text, m.end()) if cents is not None else None
+        if suffix:
+            token, cents = text[m.start():suffix.end()], None
+        amounts.append((token, cents))
+        blanked = blanked[:m.start()] + " " * (end - m.start()) + blanked[end:]
+    return amounts, blanked
+
+
 def _has_token(text: str, token: str) -> bool:
     pattern = rf"(?<![{_TOKEN_CHARS}]){re.escape(token)}(?![{_TOKEN_CHARS}])"
     return re.search(pattern, text) is not None
@@ -54,17 +77,20 @@ def check_draft(job: Job, text: str) -> list[str]:
     if not text.strip():
         return ["empty reply"]
     reasons: list[str] = []
-    if not _has_token(text, job.job_id):
+    amounts, without_amounts = scan_amounts(text)
+    if not _has_token(without_amounts, job.job_id):
         reasons.append(f"job_id {job.job_id} missing")
+    others = sorted({i for i in _REPLY_IDS.findall(text) if i != job.job_id})
+    if others:
+        reasons.append(f"reply line names another job: {', '.join(others)}")
     if job.vendor not in text:
         reasons.append(f"vendor {job.vendor} missing")
-    found = _MONEY.findall(text)
+    tokens = [token for token, _ in amounts]
     for name, cents in (("estimate", job.estimate_cents), ("limit", job.limit_cents)):
-        if money(cents) not in found:
+        if money(cents) not in tokens:
             reasons.append(f"{name} {money(cents)} missing")
     allowed = {job.estimate_cents, job.limit_cents}
-    for token in found:
-        cents = _amount_cents(token)
+    for token, cents in amounts:
         if cents is None:
             reasons.append(f"unreadable amount {token}")
         elif cents not in allowed:

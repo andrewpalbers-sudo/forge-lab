@@ -82,7 +82,7 @@ def test_limit_missing() -> None:
 
 
 def test_different_job_id_is_fallback() -> None:
-    assert check_draft(job(), GOOD.replace("J1", "J7")) == ["job_id J1 missing"]
+    assert check_draft(job(), GOOD.replace("J1", "J7")) == ["job_id J1 missing", "reply line names another job: J7"]
 
 
 def test_vendor_missing_is_fallback() -> None:
@@ -96,12 +96,37 @@ def test_empty_reply_is_fallback(reply: str) -> None:
 
 
 def test_job_id_must_be_whole_token_short_id() -> None:
-    assert check_draft(job("J1"), GOOD.replace("J1", "J12")) == ["job_id J1 missing"]
+    assert check_draft(job("J1"), GOOD.replace("Job J1", "Job J12").replace("APPROVE J1", "APPROVE")) == ["job_id J1 missing"]
 
 
 def test_job_id_must_be_whole_token_long_id() -> None:
-    assert check_draft(job("J12"), GOOD) == ["job_id J12 missing"]
+    assert check_draft(job("J12"), GOOD) == ["job_id J12 missing", "reply line names another job: J1"]
+    assert check_draft(job("J12"), GOOD.replace("Job J1", "Job").replace("APPROVE J1", "APPROVE")) == ["job_id J12 missing"]
     assert check_draft(job("J12"), GOOD.replace("J1", "J12")) == []
+
+
+def test_numeric_job_id_inside_an_amount_does_not_count() -> None:
+    for jid in ("500", "250", "00"):
+        text = GOOD.replace("Job J1", "Job 777").replace("APPROVE J1", "APPROVE")
+        assert check_draft(job(jid), text) == [f"job_id {jid} missing"]
+    assert check_draft(job("500"), GOOD.replace("J1", "500")) == []
+
+
+def test_reply_line_naming_another_job_is_fallback() -> None:
+    assert check_draft(job(), GOOD + " Reply APPROVE J7.") == ["reply line names another job: J7"]
+    assert check_draft(job(), GOOD + " Reply DECLINE J1.") == []
+
+
+@pytest.mark.parametrize("extra", ["$1,250.00,000", "$500.00.75", "$500k", "$500.00 million", "$1,250.00M",
+                                   "$ 900.00", "$**900**", "$.99", "$\uff19\uff10\uff10"])
+def test_every_dollar_sign_must_start_a_readable_amount(extra: str) -> None:
+    reasons = check_draft(job(), GOOD + f" Total {extra} today.")
+    assert any(r.startswith("unreadable amount $") for r in reasons), reasons
+
+
+def test_sentence_punctuation_after_an_amount_is_not_part_of_it() -> None:
+    assert check_draft(job(), GOOD.replace("$500.00 limit", "limit of $500.00.")) == []
+    assert check_draft(job(), GOOD + " Means $500.00, not more; ok $1,250.00... thanks") == []
 
 
 def test_job_id_followed_by_punctuation_counts() -> None:
@@ -232,6 +257,8 @@ BAD = {
     "blank vendor": HEADER + "J1,O, ,D,1250,500\n",
     "job_id with space": HEADER + "J 1,O,V,D,1250,500\n",
     "too few fields": HEADER + "J1,O,V,D,1250\n",
+    "stray quote": HEADER + 'J1,O,V,D,1250,"50"0\n',
+    "unterminated quote": HEADER + 'J1,O,V,D,1250,"500\n',
 }
 
 
@@ -251,6 +278,12 @@ def test_bad_input_exits_2(name: str, tmp_path: Path, capsys: pytest.CaptureFixt
 
 def test_unreadable_file_exits_2(tmp_path: Path) -> None:
     assert main(["draft", str(tmp_path / "nope.csv"), "--fake"]) == 2
+
+
+def test_bom_csv_reads(tmp_path: Path) -> None:
+    path = tmp_path / "jobs.csv"
+    path.write_bytes(b"\xef\xbb\xbf" + (FIXTURES / "jobs.csv").read_bytes())
+    assert main(["draft", str(path), "--fake"]) == 0
 
 
 def test_good_row_parses_to_cents() -> None:

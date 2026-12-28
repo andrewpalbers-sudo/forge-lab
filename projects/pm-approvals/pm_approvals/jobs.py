@@ -59,7 +59,7 @@ def _row(raw: dict[str, str], where: str) -> Job:
 
 
 def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
-    reader = csv.DictReader(io.StringIO(text))
+    reader = csv.DictReader(io.StringIO(text), strict=True)
     try:
         header = list(reader.fieldnames or [])
         rows = [(reader.line_num, raw) for raw in reader]
