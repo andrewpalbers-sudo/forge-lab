@@ -1,0 +1,5 @@
+Approval needed for job J2 (Maple Court Owners).
+Vendor: Ridge Roofing
+Work: Patch roof over unit 3
+Estimate: $3,200.00, above your approval limit of $1,000.00.
+Reply APPROVE J2 or DECLINE J2.
