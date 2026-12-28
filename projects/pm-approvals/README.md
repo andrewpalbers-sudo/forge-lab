@@ -8,7 +8,7 @@ A draft is kept (`model`) only if it contains:
 - the `job_id` as a whole token (`J1` does not match inside `J12`, and `J12` does not match `J1`);
 - the vendor, exactly as in the CSV;
 - the estimate and the limit formatted like `$1,250.00`;
-- no `APPROVE <id>` or `DECLINE <id>` naming another job;
+- no `APPROVE <id>` or `DECLINE <id>` (any case) naming another job;
 - no other dollar amount (`$` + digits, thousands commas, optional `.dd`). An amount equal in
   value to the estimate or limit (`$1250.00`) is allowed. Every `$` must start a readable
   amount: `$1250.5`, `$1,250.00,000`, `$500k`, `$500.00 million`, `$ 900` and `$.99` all fall
@@ -30,7 +30,7 @@ python -m pm_approvals draft jobs.csv --fake [--json]
 `jobs.csv` columns: `job_id,owner,vendor,description,estimate,limit`. Amounts are plain dollars
 with at most two decimals and no commas (`1250`, `1250.50`). Exit 0 when every job got a request,
 2 on bad input: a bad amount, an estimate not above its limit, a duplicate `job_id`, a missing or
-duplicate column, a blank field, a `job_id` with characters other than letters, digits, `-`, `_`,
+duplicate column, a blank or multi-line field, a `job_id` with characters other than letters, digits, `-`, `_`,
 or an unreadable file.
 
 Only the canned fake client (`tests/approvals_fake.py`) ships. A real client implements

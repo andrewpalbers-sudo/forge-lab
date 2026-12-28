@@ -43,6 +43,8 @@ def _text(raw: dict[str, str], column: str, where: str) -> str:
     value = raw[column].strip()
     if not value:
         raise JobError(f"{where}: {column} must not be blank")
+    if "\n" in value or "\r" in value:
+        raise JobError(f"{where}: {column} must be one line")
     return value
 
 

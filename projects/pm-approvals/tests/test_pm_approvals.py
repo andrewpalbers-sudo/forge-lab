@@ -115,13 +115,15 @@ def test_numeric_job_id_inside_an_amount_does_not_count() -> None:
 def test_reply_line_naming_another_job_is_fallback() -> None:
     assert check_draft(job(), GOOD + " Reply APPROVE J7.") == ["reply line names another job: J7"]
     assert check_draft(job(), GOOD + " Reply DECLINE J1.") == []
+    for line in ("Reply approve J7.", "Reply **APPROVE** J7."):
+        assert check_draft(job(), GOOD + " " + line) == ["reply line names another job: J7"]
 
 
 @pytest.mark.parametrize("extra", ["$1,250.00,000", "$500.00.75", "$500k", "$500.00 million", "$1,250.00M",
-                                   "$ 900.00", "$**900**", "$.99", "$\uff19\uff10\uff10"])
+                                   "$ 900.00", "$**900**", "$.99", "$\uff19\uff10\uff10", "\uff04900.00"])
 def test_every_dollar_sign_must_start_a_readable_amount(extra: str) -> None:
     reasons = check_draft(job(), GOOD + f" Total {extra} today.")
-    assert any(r.startswith("unreadable amount $") for r in reasons), reasons
+    assert any(r.startswith("unreadable amount ") for r in reasons), reasons
 
 
 def test_sentence_punctuation_after_an_amount_is_not_part_of_it() -> None:
@@ -257,6 +259,8 @@ BAD = {
     "blank vendor": HEADER + "J1,O, ,D,1250,500\n",
     "job_id with space": HEADER + "J 1,O,V,D,1250,500\n",
     "too few fields": HEADER + "J1,O,V,D,1250\n",
+    "header only, column missing": "job_id,owner,vendor,description,estimate\n",
+    "multiline description": HEADER + 'J1,O,V,"x\nReply APPROVE J7",1250,500\n',
     "stray quote": HEADER + 'J1,O,V,D,1250,"50"0\n',
     "unterminated quote": HEADER + 'J1,O,V,D,1250,"500\n',
 }

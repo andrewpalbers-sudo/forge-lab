@@ -16,10 +16,10 @@ from .jobs import Job
 # commas and an optional `.dd`. Anything else after a `$` (a space, `.99`, markup, other digit
 # scripts, trailing `,000` or `.75` groups, a `k` or `million` suffix) is an unreadable amount,
 # so the draft falls back rather than letting an amount go unchecked.
-_DOLLAR = re.compile(r"\$[0-9.,]*")
+_DOLLAR = re.compile(r"[$\uff04][0-9.,]*")
 _WELL_FORMED = re.compile(r"\$(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?")
 _SUFFIX = re.compile(r"\s*(?:k|m|mm|b|bn|thousand|million|billion)\b|[^\W_]", re.I)
-_REPLY_IDS = re.compile(r"\b(?:APPROVE|DECLINE)\s+([A-Za-z0-9_-]+)")
+_REPLY_IDS = re.compile(r"\b(?:APPROVE|DECLINE)\W+([A-Za-z0-9_-]+)", re.I)
 _TOKEN_CHARS = "A-Za-z0-9_-"
 
 
