@@ -13,7 +13,6 @@ from dataclasses import dataclass
 
 COLUMNS = ("job_id", "owner", "vendor", "description", "estimate", "limit")
 _AMOUNT = re.compile(r"[0-9]{1,9}(\.[0-9]{1,2})?")
-_JOB_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class JobError(ValueError):
@@ -39,25 +38,18 @@ def parse_cents(value: str, what: str) -> int:
     return int(whole) * 100 + int(frac.ljust(2, "0") or 0)
 
 
-def _text(raw: dict[str, str], column: str, where: str) -> str:
-    value = raw[column].strip()
-    if not value:
-        raise JobError(f"{where}: {column} must not be blank")
-    if "\n" in value or "\r" in value:
-        raise JobError(f"{where}: {column} must be one line")
-    return value
+def _text(raw: dict[str, str], column: str) -> str:
+    return raw[column].strip()
 
 
 def _row(raw: dict[str, str], where: str) -> Job:
-    job_id = _text(raw, "job_id", where)
-    if not _JOB_ID.fullmatch(job_id):
-        raise JobError(f"{where}: job_id {job_id!r} may hold only letters, digits, '-' and '_'")
+    job_id = _text(raw, "job_id")
     estimate = parse_cents(raw["estimate"], f"{where}: estimate")
     limit = parse_cents(raw["limit"], f"{where}: limit")
     if estimate <= limit:
         raise JobError(f"{where}: estimate must be above the limit to need approval")
-    return Job(job_id, _text(raw, "owner", where), _text(raw, "vendor", where),
-               _text(raw, "description", where), estimate, limit)
+    return Job(job_id, _text(raw, "owner"), _text(raw, "vendor"),
+               _text(raw, "description"), estimate, limit)
 
 
 def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:

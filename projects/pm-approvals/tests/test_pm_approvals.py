@@ -82,7 +82,7 @@ def test_limit_missing() -> None:
 
 
 def test_different_job_id_is_fallback() -> None:
-    assert check_draft(job(), GOOD.replace("J1", "J7")) == ["job_id J1 missing", "reply line names another job: J7"]
+    assert check_draft(job(), GOOD.replace("J1", "J7")) == ["job_id J1 missing"]
 
 
 def test_vendor_missing_is_fallback() -> None:
@@ -100,7 +100,7 @@ def test_job_id_must_be_whole_token_short_id() -> None:
 
 
 def test_job_id_must_be_whole_token_long_id() -> None:
-    assert check_draft(job("J12"), GOOD) == ["job_id J12 missing", "reply line names another job: J1"]
+    assert check_draft(job("J12"), GOOD) == ["job_id J12 missing"]
     assert check_draft(job("J12"), GOOD.replace("Job J1", "Job").replace("APPROVE J1", "APPROVE")) == ["job_id J12 missing"]
     assert check_draft(job("J12"), GOOD.replace("J1", "J12")) == []
 
@@ -112,11 +112,12 @@ def test_numeric_job_id_inside_an_amount_does_not_count() -> None:
     assert check_draft(job("500"), GOOD.replace("J1", "500")) == []
 
 
-def test_reply_line_naming_another_job_is_fallback() -> None:
-    assert check_draft(job(), GOOD + " Reply APPROVE J7.") == ["reply line names another job: J7"]
-    assert check_draft(job(), GOOD + " Reply DECLINE J1.") == []
-    for line in ("Reply approve J7.", "Reply **APPROVE** J7."):
-        assert check_draft(job(), GOOD + " " + line) == ["reply line names another job: J7"]
+@pytest.mark.parametrize("line", ["Please approve the repair.", "Reply APPROVE or DECLINE J1.",
+                                  "We hope you approve this quote."])
+def test_the_word_approve_without_an_id_is_not_a_reason(line: str) -> None:
+    # Only a missing fact or an extra amount sends a draft to fallback (Gatekeeper round 1 on #40).
+    assert check_draft(job(), GOOD + " " + line) == []
+    assert draft_one(job(), Fixed(GOOD + " " + line)).status == "model"
 
 
 @pytest.mark.parametrize("extra", ["$1,250.00,000", "$500.00.75", "$500k", "$500.00 million", "$1,250.00M",
@@ -256,11 +257,8 @@ BAD = {
     "duplicate job_id": HEADER + "J1,O,V,D,1250,500\nJ1,O,W,E,900,100\n",
     "missing column": "job_id,owner,vendor,description,estimate\nJ1,O,V,D,1250\n",
     "duplicate column": "job_id,owner,vendor,description,estimate,limit,limit\nJ1,O,V,D,1250,500,100\n",  # either limit alone is valid
-    "blank vendor": HEADER + "J1,O, ,D,1250,500\n",
-    "job_id with space": HEADER + "J 1,O,V,D,1250,500\n",
     "too few fields": HEADER + "J1,O,V,D,1250\n",
     "header only, column missing": "job_id,owner,vendor,description,estimate\n",
-    "multiline description": HEADER + 'J1,O,V,"x\nReply APPROVE J7",1250,500\n',
     "stray quote": HEADER + 'J1,O,V,D,1250,"50"0\n',
     "unterminated quote": HEADER + 'J1,O,V,D,1250,"500\n',
 }
@@ -293,3 +291,10 @@ def test_bom_csv_reads(tmp_path: Path) -> None:
 def test_good_row_parses_to_cents() -> None:
     (j,) = parse_jobs(HEADER + "J9,O,V,D,1250.5,500\n")
     assert (j.estimate_cents, j.limit_cents) == (125050, 50000)
+
+
+@pytest.mark.parametrize("row", ['J1,O, ,D,1250,500', 'J 1,O,V,D,1250,500', 'J1,O,V,"two\nlines",1250,500'])
+def test_text_fields_outside_the_exit_2_list_are_accepted(row: str) -> None:
+    # Exit 2 is only for a bad amount, estimate not above limit, duplicate job_id or missing column.
+    (j,) = parse_jobs(HEADER + row + "\n")
+    assert (j.estimate_cents, j.limit_cents) == (125000, 50000)

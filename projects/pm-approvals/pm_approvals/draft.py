@@ -19,7 +19,6 @@ from .jobs import Job
 _DOLLAR = re.compile(r"[$\uff04][0-9.,]*")
 _WELL_FORMED = re.compile(r"\$(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?")
 _SUFFIX = re.compile(r"\s*(?:k|m|mm|b|bn|thousand|million|billion)\b|[^\W_]", re.I)
-_REPLY_IDS = re.compile(r"\b(?:APPROVE|DECLINE)\W+([A-Za-z0-9_-]+)", re.I)
 _TOKEN_CHARS = "A-Za-z0-9_-"
 
 
@@ -80,9 +79,6 @@ def check_draft(job: Job, text: str) -> list[str]:
     amounts, without_amounts = scan_amounts(text)
     if not _has_token(without_amounts, job.job_id):
         reasons.append(f"job_id {job.job_id} missing")
-    others = sorted({i for i in _REPLY_IDS.findall(text) if i != job.job_id})
-    if others:
-        reasons.append(f"reply line names another job: {', '.join(others)}")
     if job.vendor not in text:
         reasons.append(f"vendor {job.vendor} missing")
     tokens = [token for token, _ in amounts]
