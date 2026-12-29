@@ -298,3 +298,12 @@ def test_text_fields_outside_the_exit_2_list_are_accepted(row: str) -> None:
     # Exit 2 is only for a bad amount, estimate not above limit, duplicate job_id or missing column.
     (j,) = parse_jobs(HEADER + row + "\n")
     assert (j.estimate_cents, j.limit_cents) == (125000, 50000)
+
+
+def test_blank_job_id_or_vendor_falls_back_instead_of_passing() -> None:
+    blank_id = Job("", "O", "Northgate Plumbing", "D", 125000, 50000)
+    assert check_draft(blank_id, GOOD) == ["job_id is blank in the input"]
+    blank_vendor = Job("J1", "O", "", "D", 125000, 50000)
+    assert check_draft(blank_vendor, GOOD) == ["vendor is blank in the input"]
+    assert draft_one(blank_vendor, Fixed(GOOD)).status == "fallback"
+

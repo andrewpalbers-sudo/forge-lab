@@ -76,10 +76,14 @@ def check_draft(job: Job, text: str) -> list[str]:
     if not text.strip():
         return ["empty reply"]
     reasons: list[str] = []
+    # A blank fact can't be checked, so it never counts as present (fail closed).
+    for name, value in (("job_id", job.job_id), ("vendor", job.vendor)):
+        if not value:
+            reasons.append(f"{name} is blank in the input")
     amounts, without_amounts = scan_amounts(text)
-    if not _has_token(without_amounts, job.job_id):
+    if job.job_id and not _has_token(without_amounts, job.job_id):
         reasons.append(f"job_id {job.job_id} missing")
-    if job.vendor not in text:
+    if job.vendor and job.vendor not in text:
         reasons.append(f"vendor {job.vendor} missing")
     tokens = [token for token, _ in amounts]
     for name, cents in (("estimate", job.estimate_cents), ("limit", job.limit_cents)):

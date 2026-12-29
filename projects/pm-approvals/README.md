@@ -30,7 +30,8 @@ python -m pm_approvals draft jobs.csv --fake [--json]
 with at most two decimals and no commas (`1250`, `1250.50`). Exit 0 when every job got a request,
 2 on bad input: a bad amount, an estimate not above its limit, a duplicate `job_id`, a missing or
 duplicate column, a row with too few or too many fields, or an unreadable file. Text fields are
-taken as written (trimmed); a blank or multi-line field is not an error.
+taken as written (trimmed); a blank or multi-line field is not an error, but a blank
+`job_id` or vendor always sends that row's draft to `fallback`.
 
 Only the canned fake client (`tests/approvals_fake.py`) ships. A real client implements
 `LLMClient.complete(prompt: str) -> str`. A draft that also mentions another job's id is not
