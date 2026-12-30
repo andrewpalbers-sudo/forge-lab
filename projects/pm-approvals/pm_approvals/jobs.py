@@ -78,7 +78,7 @@ def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str | None, o
             rows.append((reader.line_num, raw))
             last_good = reader.line_num
     except csv.Error as e:
-        raise JobError(f"line {last_good + 1}: bad amount: broken quoting ({e}) means the "
+        raise JobError(f"after line {last_good}: bad amount: broken quoting ({e}) means the "
                        "amounts can't be read") from None
     return header, rows
 

@@ -329,8 +329,8 @@ def test_field_count_problems_are_reported_as_bad_amounts(name: str) -> None:
         parse_jobs(BAD[name])
 
 
-def test_broken_quoting_names_the_row_it_starts_on() -> None:
-    with pytest.raises(JobError, match=r"^line 3: bad amount: broken quoting"):
+def test_broken_quoting_names_the_last_good_line() -> None:
+    with pytest.raises(JobError, match=r"^after line 2: bad amount: broken quoting"):
         parse_jobs(HEADER + "J0,O,V,D,1250,500\n" + BAD["quote swallows the next row"][len(HEADER):])
 
 
