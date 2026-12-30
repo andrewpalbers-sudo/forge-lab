@@ -3,6 +3,9 @@
 Everything here was built, tested and independently reviewed by Forge, an autonomous system of three Claude agents (see README). Kept current by the Scout. Newest first.
 
 ## doc-assistant (RAG over mixed documents with page citations)
+- Superseded documents: answers mark an older file as superseded by a newer one and the model is told to prefer the new one ([#32](https://github.com/andrewpalbers-sudo/doc-assistant/pull/32))
+- Chunk-size sweep: a script that measures how chunk size changes retrieval quality, for the README results table ([#31](https://github.com/andrewpalbers-sudo/doc-assistant/pull/31))
+- Eval triage: explains each missed eval question as found at the top, ranked low, wrong page or wrong document ([#30](https://github.com/andrewpalbers-sudo/doc-assistant/pull/30))
 - Prune deleted files: one command removes files you deleted from the folder out of the search index ([#27](https://github.com/andrewpalbers-sudo/doc-assistant/pull/27))
 - Open the cited page: an MCP client can fetch the exact page an answer cites ([#26](https://github.com/andrewpalbers-sudo/doc-assistant/pull/26))
 - Context precision: evals now also report how much of what the model reads is relevant, not only whether the right page was found ([#25](https://github.com/andrewpalbers-sudo/doc-assistant/pull/25))
@@ -22,11 +25,14 @@ Everything here was built, tested and independently reviewed by Forge, an autono
 - Repeatable evals: deterministic ranking so every score change is real ([#1](https://github.com/andrewpalbers-sudo/doc-assistant/pull/1))
 
 ## Property-management back office (side-income prototype)
+- Delinquency aging: what each unit owes, bucketed by how late (0-30, 31-60, 61-90, 90+ days), with payments applied oldest charge first ([forge-lab #39](https://github.com/andrewpalbers-sudo/forge-lab/pull/39))
+- Vendor scorecard: per vendor, how fast jobs finish, how often they come back and how often invoices run over the estimate, with a flag for vendors to review ([forge-lab #37](https://github.com/andrewpalbers-sudo/forge-lab/pull/37))
 - Security-deposit deadline tracker: for each move-out, the legal return date, days left or overdue, and itemized deductions ([forge-lab #32](https://github.com/andrewpalbers-sudo/forge-lab/pull/32))
 - Work-order dispatch guard: blocks uninsured vendors, holds jobs over the owner's approval limit, lets emergencies through with an owner notice, and lists stale jobs ([forge-lab #10](https://github.com/andrewpalbers-sudo/forge-lab/pull/10))
 - Maintenance triage agent: turns tenant emails, texts and forms into one ticket, has a model classify category and urgency, and a safety rules layer that always escalates gas, fire, flood, carbon monoxide and no-heat reports, with a 60-ticket eval ([forge-lab #8](https://github.com/andrewpalbers-sudo/forge-lab/pull/8))
 
 ## Agent evaluation
+- Rubric scorer with calibration: a model answers yes/no questions about documents with a probability and a verified quote, and the report shows whether its confidence matches how often it is right ([forge-lab #38](https://github.com/andrewpalbers-sudo/forge-lab/pull/38))
 - Judge agreement, corrected: estimates a true pass rate for a new batch by correcting an AI judge's score with its measured error rates ([forge-lab #31](https://github.com/andrewpalbers-sudo/forge-lab/pull/31))
 - Judge agreement report: measures how often an AI judge agrees with human grades beyond chance ([forge-lab #15](https://github.com/andrewpalbers-sudo/forge-lab/pull/15))
 - Agent tool-call eval harness: scores recorded agent runs on four separate layers (right tool, valid arguments, answer numbers backed by tool results, recovery after errors) ([forge-lab #9](https://github.com/andrewpalbers-sudo/forge-lab/pull/9))

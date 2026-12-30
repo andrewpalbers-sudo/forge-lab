@@ -15,6 +15,7 @@ Newest last. Every Builder run reads Lessons and the last 3 entries first.
 - A check that cannot find its section, field or text must report SKIP (or fail), never PASS; blank text must not pass a "fewer than N" check (F18, F20).
 - A guard that depends on parsed input must fail closed: when any part of the input is ambiguous, hold the whole item instead of acting on the readable part (Gatekeeper rejection of #20).
 - Scout tasks: keep one rule family per task, and write every rule's boundary values, exit codes and a must-not-match case into the Done check; sprawling tasks failed three review rounds in #33 and #34.
+- Any tool that reads a CSV with money or ids must reject a duplicate header, a row with extra or missing fields (DictReader hides both: an unquoted `1,000` becomes $1) and catch `csv.Error` as exit 2; a Scout task that reads a CSV lists those exit-2 cases in its Done check (F31, F32, F33, Gatekeeper round 2 on #40).
 
 ## 2026-12-10 - SETUP - DONE
 Forge control plane created by Claude in chat with Andrew: FORGE.md, forge_check.py (9 tests), CI, TASK.md with F1-F3, BACKLOG.md.
@@ -156,3 +157,27 @@ PR: this scout PR | Cycles: 1 | Checks: forge_check --kind scout, root tests | R
 Folded 12 progress files, marked F6, F8, F16, F18-F21, F23, F24 done, added 16 SHOWCASE lines, added F31-F34 and two doc-assistant tasks. Scout PRs #33 (F25-F27) and #34 (F28-F30) sit at round 3 with `needs-andrew`; their tasks are not on main, so forge-lab had no ready task. Their progress and bookkeeping are superseded by this PR.
 Friction: three of four recent forge-lab Scout PRs reached round 3 because each review round found new Done-check gaps in the same long tasks; a proposal PR changes the rule so a task still failing after round 2 is dropped to BACKLOG instead of holding the PR.
 Lesson: see the Scout lesson in the list above.
+
+## 2026-12-27 - F31 - DONE
+PR: #38 | Cycles: 4 | Checks: tests 36/36 root + 68/68 rubric-score, done-check pass (accuracy 0.84 (21 of 25), quote_missing 2, ECE 0.093), forge_check pass | Reviewer: NOT APPROVED (huge-int probability crash, ECE float noise at the limit, csv.Error exit 1), then APPROVED
+New `projects/rubric-score/`: strict {probability, quote} reply parser, quote check per document (whitespace collapsed, case ignored), accuracy, disagreements, 3-bucket calibration table and ECE; `eval` and `score` subcommands; canned fake in `tests/rubric_fake.py`, loaded by `--fake`.
+Friction: the Done check's root-relative paths need `PYTHONPATH=projects/rubric-score` to import the package from the repo root. Open PRs needed no Builder fix: #20, #33, #34 sit at round 3 with Andrew; doc-assistant #29 was fixed this morning and awaits the Gatekeeper; doc-assistant had no ready task.
+Lesson: range-check JSON numbers before float math (a 400-digit int overflows math.isfinite), and round a float metric before comparing it with a limit so "exactly at the limit" passes.
+
+## 2026-12-27 - F32 - DONE
+PR: #39 | Cycles: 4 | Checks: tests 36/36 root + 42/42 pm-aging, done-check pass, forge_check pass | Reviewer: NOT APPROVED (an unquoted `1,000` became $1 through DictReader's surplus field; a duplicate header column silently won), then APPROVED
+New `projects/pm-aging/`: integer-cent aging by unit (0-30, 31-60, 61-90, 90+), oldest-first payment application with charge_id ties, credit, `open` charges with age in JSON, exit 0/1/2. Second task of the run, after F31 (#38).
+Friction: two charges due the same day always share a bucket, so the tie rule could only be tested once the report exposed which charge stays open. Mutation runs (9 rule breaks) each failed at least one test.
+Lesson: csv.DictReader silently drops extra fields (key None) and lets a duplicate header win; reject both whenever a CSV carries money.
+
+## 2026-12-27 - F33 - DONE
+PR: #37 | Cycles: 4 | Checks: tests root 36/36 + pm-vendors 30/30 (all projects pass), done-check pass, forge_check pass | Reviewer: NOT APPROVED, then APPROVED
+New `projects/pm-vendors/`: per-vendor scorecard from work orders (median days, over-estimate rate, callback rate, REVIEW/OK/TOO_FEW). Same run fixed doc-assistant scout PR #29 (round 1: T25/T26 Done checks).
+Friction: the reviewer found a test that could not tell open from completed invoices (both over) and an uncaught csv.Error that exited 1 instead of 2.
+Lesson: when a test proves "X is excluded", give the excluded item a value that would change the result if it were counted; and catch the parser's own error type (csv.Error) as bad input.
+
+## 2026-12-29 - SCOUT - DONE
+PR: this scout PR | Cycles: 1 | Checks: forge_check --kind scout, root tests | Reviewer: n/a (task text)
+Folded 3 progress files, marked F31-F33 done, added F35-F38 and a CSV lesson, added 6 SHOWCASE lines for merged PRs (forge-lab #37-#39, doc-assistant #30-#32). Scout PRs #33, #34 and doc-assistant #29 are still at round 3 with `needs-andrew`; proposal #36 is already open, so no new proposal this run.
+Friction: forge-lab had no ready task on main (F9 and F34 have open PRs), so the queue was empty until this PR merges.
+Lesson: none
