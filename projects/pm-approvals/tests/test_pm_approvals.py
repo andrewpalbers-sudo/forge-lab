@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pm_approvals.__main__ import main
+from pm_approvals.__main__ import load_fake, main
 from pm_approvals.draft import check_draft, draft_all, draft_one, fallback_text, money
 from pm_approvals.jobs import Job, JobError, parse_jobs
 from approvals_fake import CannedClient
@@ -193,7 +193,7 @@ def test_fake_only_sees_the_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr("builtins.open", no_files)
     monkeypatch.setattr("io.open", no_files)
     monkeypatch.setattr(Path, "read_text", no_files)
-    client = CannedClient()
+    client = load_fake()  # import the fake while reads are blocked too
     assert [d.status for d in draft_all(jobs, client)] == ["model", "fallback", "fallback", "fallback"]
     assert client.complete("no tag, no file") == ""
 
@@ -269,6 +269,10 @@ BAD = {
     "limit cell missing (bad amount)": HEADER + "J1,O,V,D,1250\n",
     "header only, column missing": "job_id,owner,vendor,description,estimate\n",
     "quote swallows the amounts": HEADER + 'J1,O,V,"D,1250,500\n',
+    "quote swallows the next row": HEADER + 'J1,O,V,"D,1250,500\nJ2,P,W,"E",900,100\n',
+    "quote in last column swallows rows": "job_id,owner,vendor,estimate,limit,description\n"
+        'J1,O,V,1250,500,"oops\nJ2,P,W,900,100,E\nJ3,Q,X,800,100,F\n',
+    "stray quote in an amount": HEADER + 'J1,O,V,D,1250,"50"0\n',
 }
 
 
@@ -302,7 +306,7 @@ def test_good_row_parses_to_cents() -> None:
 
 
 @pytest.mark.parametrize("row", ['J1,O, ,D,1250,500', 'J 1,O,V,D,1250,500', 'J1,O,V,"two\nlines",1250,500',
-                                 'J1,O,V,"D"x,1250,500', 'J1,O,V,D,1250,"500"', 'J1,O,V,D,1250,500,,'])
+                                 'J1,O,V,D,1250,"500"', 'J1,O,V,D,1250,500,,'])
 def test_text_fields_outside_the_exit_2_list_are_accepted(row: str) -> None:
     # Exit 2 is only for a bad amount, estimate not above limit, duplicate job_id or missing column.
     (j,) = parse_jobs(HEADER + row + "\n")
@@ -317,10 +321,17 @@ def test_repeated_header_column_is_not_an_error(tmp_path: Path) -> None:
     assert j.estimate_cents == 125000 and j.limit_cents in (50000, 10000)
 
 
-@pytest.mark.parametrize("name", ["unquoted comma", "limit cell missing (bad amount)"])
+@pytest.mark.parametrize("name", ["unquoted comma", "limit cell missing (bad amount)", "quote swallows the amounts",
+                                  "quote swallows the next row", "quote in last column swallows rows",
+                                  "stray quote in an amount"])
 def test_field_count_problems_are_reported_as_bad_amounts(name: str) -> None:
     with pytest.raises(JobError, match="bad amount"):
         parse_jobs(BAD[name])
+
+
+def test_broken_quoting_names_the_row_it_starts_on() -> None:
+    with pytest.raises(JobError, match=r"^line 3: bad amount: broken quoting"):
+        parse_jobs(HEADER + "J0,O,V,D,1250,500\n" + BAD["quote swallows the next row"][len(HEADER):])
 
 
 def test_blank_job_id_or_vendor_falls_back_instead_of_passing() -> None:

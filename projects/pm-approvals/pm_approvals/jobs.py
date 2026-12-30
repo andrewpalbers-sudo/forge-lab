@@ -2,8 +2,8 @@
 
 A JobError (exit 2) names the line and is one of: a bad amount, an estimate not above its limit,
 a duplicate job_id, or a missing column. A short row's missing amount cell is a bad amount, and so
-is a row with extra non-blank fields (an amount written with a comma). Text fields are taken as
-written. Amounts are plain dollars (`1250`, `1250.5`, `1250.50`) read as integer cents; commas are
+is a row with extra non-blank fields (an amount written with a comma), and so is broken CSV
+quoting, which can shift the amounts or swallow later rows. Text fields are taken as written. Amounts are plain dollars (`1250`, `1250.5`, `1250.50`) read as integer cents; commas are
 rejected because an unquoted `1,250` splits into two CSV fields.
 """
 from __future__ import annotations
@@ -66,13 +66,20 @@ def _row(raw: dict[str | None, object], where: str) -> Job:
 
 
 def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str | None, object]]]]:
-    # Non-strict: a stray quote is read as text, and any damage it does shows up as a bad amount.
-    reader = csv.DictReader(io.StringIO(text))
+    # Strict: a stray or unterminated quote can shift the amounts or swallow the rows after it,
+    # so the amounts can't be read without guessing. That is reported as a bad amount.
+    reader = csv.DictReader(io.StringIO(text), strict=True)
+    rows: list[tuple[int, dict[str | None, object]]] = []
+    last_good = 0
     try:
         header = list(reader.fieldnames or [])
-        rows = [(reader.line_num, raw) for raw in reader]
+        last_good = reader.line_num
+        for raw in reader:
+            rows.append((reader.line_num, raw))
+            last_good = reader.line_num
     except csv.Error as e:
-        raise JobError(f"not a readable CSV: {e}") from None
+        raise JobError(f"line {last_good + 1}: bad amount: broken quoting ({e}) means the "
+                       "amounts can't be read") from None
     return header, rows
 
 
