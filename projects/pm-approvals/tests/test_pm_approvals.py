@@ -183,9 +183,19 @@ def test_prompt_carries_the_facts() -> None:
 
 # --- canned fake and CLI ----------------------------------------------------------------
 
-def test_fake_only_sees_the_prompt() -> None:
-    src = (HERE / "approvals_fake.py").read_text()
-    assert "jobs.csv" not in src.replace("never opens jobs.csv", "") and "open(" not in src
+def test_fake_only_sees_the_prompt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    jobs = parse_jobs((FIXTURES / "jobs.csv").read_text())
+    monkeypatch.chdir(tmp_path)  # no jobs.csv here
+
+    def no_files(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the fake client opened a file")
+
+    monkeypatch.setattr("builtins.open", no_files)
+    monkeypatch.setattr("io.open", no_files)
+    monkeypatch.setattr(Path, "read_text", no_files)
+    client = CannedClient()
+    assert [d.status for d in draft_all(jobs, client)] == ["model", "fallback", "fallback", "fallback"]
+    assert client.complete("no tag, no file") == ""
 
 
 def test_fixture_run_statuses() -> None:
@@ -256,11 +266,9 @@ BAD = {
     "estimate below limit": HEADER + "J1,O,V,D,400,500.00\n",
     "duplicate job_id": HEADER + "J1,O,V,D,1250,500\nJ1,O,W,E,900,100\n",
     "missing column": "job_id,owner,vendor,description,estimate\nJ1,O,V,D,1250\n",
-    "duplicate column": "job_id,owner,vendor,description,estimate,limit,limit\nJ1,O,V,D,1250,500,100\n",  # either limit alone is valid
-    "too few fields": HEADER + "J1,O,V,D,1250\n",
+    "limit cell missing (bad amount)": HEADER + "J1,O,V,D,1250\n",
     "header only, column missing": "job_id,owner,vendor,description,estimate\n",
-    "stray quote": HEADER + 'J1,O,V,D,1250,"50"0\n',
-    "unterminated quote": HEADER + 'J1,O,V,D,1250,"500\n',
+    "quote swallows the amounts": HEADER + 'J1,O,V,"D,1250,500\n',
 }
 
 
@@ -293,11 +301,26 @@ def test_good_row_parses_to_cents() -> None:
     assert (j.estimate_cents, j.limit_cents) == (125050, 50000)
 
 
-@pytest.mark.parametrize("row", ['J1,O, ,D,1250,500', 'J 1,O,V,D,1250,500', 'J1,O,V,"two\nlines",1250,500'])
+@pytest.mark.parametrize("row", ['J1,O, ,D,1250,500', 'J 1,O,V,D,1250,500', 'J1,O,V,"two\nlines",1250,500',
+                                 'J1,O,V,"D"x,1250,500', 'J1,O,V,D,1250,"500"', 'J1,O,V,D,1250,500,,'])
 def test_text_fields_outside_the_exit_2_list_are_accepted(row: str) -> None:
     # Exit 2 is only for a bad amount, estimate not above limit, duplicate job_id or missing column.
     (j,) = parse_jobs(HEADER + row + "\n")
     assert (j.estimate_cents, j.limit_cents) == (125000, 50000)
+
+
+def test_repeated_header_column_is_not_an_error(tmp_path: Path) -> None:
+    path = tmp_path / "jobs.csv"
+    path.write_text("job_id,owner,vendor,description,estimate,limit,limit\nJ1,O,V,D,1250,500,100\n")
+    assert main(["draft", str(path), "--fake"]) == 0
+    (j,) = parse_jobs(path.read_text())
+    assert j.estimate_cents == 125000 and j.limit_cents in (50000, 10000)
+
+
+@pytest.mark.parametrize("name", ["unquoted comma", "limit cell missing (bad amount)"])
+def test_field_count_problems_are_reported_as_bad_amounts(name: str) -> None:
+    with pytest.raises(JobError, match="bad amount"):
+        parse_jobs(BAD[name])
 
 
 def test_blank_job_id_or_vendor_falls_back_instead_of_passing() -> None:

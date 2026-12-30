@@ -28,8 +28,10 @@ python -m pm_approvals draft jobs.csv --fake [--json]
 
 `jobs.csv` columns: `job_id,owner,vendor,description,estimate,limit`. Amounts are plain dollars
 with at most two decimals and no commas (`1250`, `1250.50`). Exit 0 when every job got a request,
-2 on bad input: a bad amount, an estimate not above its limit, a duplicate `job_id`, a missing or
-duplicate column, a row with too few or too many fields, or an unreadable file. Text fields are
+2 on bad input: a bad amount, an estimate not above its limit, a duplicate `job_id` or a missing
+column (or a file that can't be opened as UTF-8 text). A row missing its estimate or limit cell,
+or with extra non-blank fields (an unquoted `1,000` splits in two), counts as a bad amount. A
+repeated header column or a stray quote is not an error: the CSV is read as written. Text fields are
 taken as written (trimmed); a blank or multi-line field is not an error, but a blank
 `job_id` or vendor always sends that row's draft to `fallback`.
 

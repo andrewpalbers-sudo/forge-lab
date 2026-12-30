@@ -1,7 +1,9 @@
-"""Read jobs.csv, strictly.
+"""Read jobs.csv.
 
-Anything that can't be read without guessing is a JobError naming the line, never a default.
-Amounts are plain dollars (`1250`, `1250.5`, `1250.50`) read as integer cents; commas are
+A JobError (exit 2) names the line and is one of: a bad amount, an estimate not above its limit,
+a duplicate job_id, or a missing column. A short row's missing amount cell is a bad amount, and so
+is a row with extra non-blank fields (an amount written with a comma). Text fields are taken as
+written. Amounts are plain dollars (`1250`, `1250.5`, `1250.50`) read as integer cents; commas are
 rejected because an unquoted `1,250` splits into two CSV fields.
 """
 from __future__ import annotations
@@ -38,22 +40,34 @@ def parse_cents(value: str, what: str) -> int:
     return int(whole) * 100 + int(frac.ljust(2, "0") or 0)
 
 
-def _text(raw: dict[str, str], column: str) -> str:
-    return raw[column].strip()
+def _cell(raw: dict[str | None, object], column: str) -> str:
+    """A cell's text; a short row has no cell, which reads as blank (an amount then fails)."""
+    value = raw.get(column)
+    return value.strip() if isinstance(value, str) else ""
 
 
-def _row(raw: dict[str, str], where: str) -> Job:
-    job_id = _text(raw, "job_id")
-    estimate = parse_cents(raw["estimate"], f"{where}: estimate")
-    limit = parse_cents(raw["limit"], f"{where}: limit")
+def _check_extras(raw: dict[str | None, object], where: str) -> None:
+    """More non-blank fields than the header means an amount was written with a comma."""
+    extras = raw.get(None)
+    if isinstance(extras, list) and any(str(e).strip() for e in extras):
+        raise JobError(f"{where}: bad amount: more fields than the header, so an amount likely "
+                       "has a comma (write 1250, not 1,250)")
+
+
+def _row(raw: dict[str | None, object], where: str) -> Job:
+    _check_extras(raw, where)
+    job_id = _cell(raw, "job_id")
+    estimate = parse_cents(_cell(raw, "estimate"), f"{where}: bad amount: estimate")
+    limit = parse_cents(_cell(raw, "limit"), f"{where}: bad amount: limit")
     if estimate <= limit:
         raise JobError(f"{where}: estimate must be above the limit to need approval")
-    return Job(job_id, _text(raw, "owner"), _text(raw, "vendor"),
-               _text(raw, "description"), estimate, limit)
+    return Job(job_id, _cell(raw, "owner"), _cell(raw, "vendor"),
+               _cell(raw, "description"), estimate, limit)
 
 
-def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
-    reader = csv.DictReader(io.StringIO(text), strict=True)
+def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str | None, object]]]]:
+    # Non-strict: a stray quote is read as text, and any damage it does shows up as a bad amount.
+    reader = csv.DictReader(io.StringIO(text))
     try:
         header = list(reader.fieldnames or [])
         rows = [(reader.line_num, raw) for raw in reader]
@@ -64,8 +78,6 @@ def _read_rows(text: str) -> tuple[list[str], list[tuple[int, dict[str, str]]]]:
 
 def parse_jobs(text: str) -> list[Job]:
     header, rows = _read_rows(text)
-    if len(header) != len(set(header)):
-        raise JobError("duplicate column in header")
     missing = [c for c in COLUMNS if c not in header]
     if missing:
         raise JobError(f"missing column(s): {', '.join(missing)}")
@@ -73,10 +85,6 @@ def parse_jobs(text: str) -> list[Job]:
     seen: set[str] = set()
     for line, raw in rows:
         where = f"line {line}"
-        if None in raw:
-            raise JobError(f"{where}: more fields than the header; amounts take no commas")
-        if any(raw.get(c) is None for c in COLUMNS):
-            raise JobError(f"{where}: too few fields")
         job = _row(raw, where)
         if job.job_id in seen:
             raise JobError(f"{where}: duplicate job_id {job.job_id!r}")
