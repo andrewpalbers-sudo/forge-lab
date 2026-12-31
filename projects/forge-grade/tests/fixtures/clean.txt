@@ -1,0 +1,21 @@
+Forge report 2031-01-05 (synthetic example)
+
+Verdict
+Two PRs merged, one sent back, one needs Andrew.
+
+Merged
+- forge-lab #901 [loop] F900: Example tool https://github.com/example-org/forge-lab/pull/901
+
+Sent back
+- doc-assistant #902 [loop] T900: Example change, round 1
+
+Needs Andrew
+- forge-lab #903 https://github.com/example-org/forge-lab/pull/903 : proposal changes a protected rule file
+
+Queue
+forge-lab 3 ready, doc-assistant 2 ready.
+
+Health
+18 merged (12 build, 6 scout) of 18 opened this week.
+
+Self-check: 7/7
