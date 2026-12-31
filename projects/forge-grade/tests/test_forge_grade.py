@@ -49,7 +49,8 @@ def test_json_prints_one_status_per_check(capsys):
 
 
 def test_sections_are_split_on_exact_heading_lines():
-    sections = split_sections(CLEAN)
+    sections, repeated = split_sections(CLEAN)
+    assert repeated == set()
     assert list(sections) == ["Verdict", "Merged", "Sent back", "Needs Andrew", "Queue", "Health"]
     assert ITEM_OK in sections["Needs Andrew"]
 
@@ -129,8 +130,15 @@ def test_fg2_missing_section_is_skip():
     assert statuses(text)["FG2"] == "SKIP"
 
 
-def test_fg2_section_with_no_items_is_skip():
-    assert statuses(with_item("nothing listed today"))["FG2"] == "SKIP"
+def test_fg2_section_with_no_items_passes():  # the task: PASS when all items pass; SKIP only if the section is missing
+    assert statuses(with_item("nothing listed today"))["FG2"] == "PASS"
+    assert statuses(with_item(""))["FG2"] == "PASS"
+
+
+@pytest.mark.parametrize("heading, check", [("Needs Andrew", "FG2"), ("Health", "FG1")])
+def test_repeated_heading_fails_closed(heading, check):
+    extra = f"\n{heading}\n- x {URL} : round 3\n10 merged (6 build, 3 scout) of 12 opened\n"
+    assert statuses(CLEAN + extra)[check] == "FAIL"
 
 
 def test_escaped_report_is_read(capsys):
@@ -156,6 +164,30 @@ def test_fg3_impossible_or_missing_fails(line):
 
 def test_fg3_conflicting_self_check_lines_fail():
     assert statuses(CLEAN + "\nSelf-check: 6/7\n")["FG3"] == "FAIL"
+    assert statuses(CLEAN + "\nSelf-check: 7/7\n")["FG3"] == "PASS"  # same value twice is not ambiguous
+
+
+def test_fg3_quoted_self_check_mid_line_is_ignored():
+    text = CLEAN.replace("Verdict\n", "Verdict\nYesterday's report said Self-check: 5/7 and was wrong.\n")
+    assert statuses(text)["FG3"] == "PASS"
+
+
+@pytest.mark.parametrize("line, status", [
+    ("Self-check: 7/7.5", "FAIL"), ("Self-check: 7.5/7", "FAIL"), ("Self-check: 7/70", "PASS"),
+    ("Self-check: 7/7.", "PASS"), ("  Self-check:   6 / 7  (one miss)", "PASS"),
+])
+def test_fg3_needs_integers(line, status):
+    assert statuses(with_self_check(line))["FG3"] == status
+
+
+def test_bom_does_not_hide_first_heading(tmp_path):
+    f = tmp_path / "r.txt"
+    f.write_text("\ufeffHealth\n10 merged (6 build, 3 scout) of 12 opened\nSelf-check: 1/2\n", encoding="utf-8")
+    assert main([str(f)]) == 1  # FG1 FAIL is found under the BOM-prefixed heading
+    f.write_text("\ufeff  \n", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        main([str(f)])
+    assert e.value.code == 2
 
 
 def test_fg3_full_marks_with_fg1_fail_disagrees(capsys):
@@ -187,11 +219,12 @@ def test_cli_disagreement_exit_1_and_json(tmp_path, capsys):
     assert "self_check_disagrees: true" in capsys.readouterr().out
 
 
-def test_cli_skip_only_exits_0(tmp_path):
+def test_cli_skip_only_exits_0(tmp_path, capsys):
     f = tmp_path / "r.txt"
     f.write_text("Self-check: 2/3\n", encoding="utf-8")
     assert statuses(f.read_text()) == {"FG1": "SKIP", "FG2": "SKIP", "FG3": "PASS"}
-    assert main([str(f)]) == 0
+    assert main([str(f), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["skipped"] == ["FG1", "FG2"]
 
 
 # --- exit 2 -------------------------------------------------------------------

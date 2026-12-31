@@ -18,7 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
     try:
-        text = Path(args.file).read_text(encoding="utf-8")
+        text = Path(args.file).read_text(encoding="utf-8-sig")  # a Google Doc text export may start with a BOM
     except (OSError, UnicodeDecodeError) as e:
         p.error(str(e))
     if not text.strip():

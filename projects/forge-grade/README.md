@@ -15,8 +15,10 @@ The tool reads sections from lines that equal `Verdict`, `Merged`, `Sent back`, 
 | ID | Check | SKIP when |
 |---|---|---|
 | FG1 | In Health, `<m> merged (<b> build, <s> scout) of <o> opened` must have b + s = m and m <= o | no Health section, or no line in that shape |
-| FG2 | Every `- ` line in Needs Andrew other than `- none` must have an `https://` URL and end with ` : <reason>`. The reason is the text after the last ` : `, must be at least 4 words, and must not start with the whole word `same`, `no change` or `round` (any case). A FAIL lists the failing line numbers, counted from the first line after the heading. | no Needs Andrew section, or no `- ` lines in it |
-| FG3 | There is exactly one `Self-check: n/m` value, with m > 0 and n <= m. It also FAILs, with `self_check_disagrees: true`, when it claims n = m while FG1 or FG2 FAILed. | never: a missing line FAILs |
+| FG2 | Every `- ` line in Needs Andrew other than `- none` must have an `https://` URL and end with ` : <reason>`. The reason is the text after the last ` : `, must be at least 4 words, and must not start with the whole word `same`, `no change` or `round` (any case). A FAIL lists the failing line numbers, counted from the first line after the heading. | no Needs Andrew section (a section with no items PASSes) |
+| FG3 | Lines starting `Self-check: n/m` (integers) give exactly one value, with m > 0 and n <= m. It also FAILs, with `self_check_disagrees: true`, when it claims n = m while FG1 or FG2 FAILed. | never: a missing line FAILs |
+
+A heading that appears twice makes its check FAIL, because the tool can't tell which copy is the real one. `--json` lists SKIPped checks under `skipped`.
 
 The tool exits 0 when no check FAILs, 1 when any check FAILs, and 2 for an empty, whitespace-only or unreadable file. A SKIP never counts as a pass: it means the check could not run, so read the report by hand.
 
