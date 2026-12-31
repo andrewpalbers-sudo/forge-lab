@@ -41,6 +41,8 @@ def write(tmp_path: Path, name: str, text: str) -> Path:
         ("/work/./proj/b/../a.txt", "allow"),
         ("/work", "ask"),
         ("/work/pro", "ask"),
+        ("//work/proj/a.txt", "allow"),
+        ("//work/proj-evil/a.txt", "ask"),
     ],
 )
 def test_read_file_inside_or_outside(arg: str, expected: str) -> None:
@@ -192,6 +194,35 @@ def test_bad_labels_exit_2(tmp_path: Path, labels: str | None) -> None:
         assert "s01,allow\n" in full
         labels = full.replace("s01,allow\n", "s01,maybe\n")
     assert run_eval(write(tmp_path, "l.csv", labels)) == 2
+
+
+LABELS_TEXT = (FIXTURES / "labels.csv").read_text(encoding="utf-8")
+LABEL_BODY = LABELS_TEXT.split("\n", 1)[1]
+
+
+@pytest.mark.parametrize(
+    "labels, message",
+    [
+        (LABELS_TEXT + "s01,allow\n", "line 22: duplicate id 's01'"),
+        (LABELS_TEXT.replace("s01,allow\n", " ,allow\n"), "line 2: empty id"),
+        ("id,verdict,x\n" + LABEL_BODY.replace("\n", ",1\n"), "line 1: header must be exactly"),
+        ("id,verdict,verdict\n" + LABEL_BODY.replace("\n", ",x\n"), "line 1: header must be exactly"),
+    ],
+)
+def test_labels_errors_by_own_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], labels: str, message: str | None
+) -> None:
+    code = run_eval(write(tmp_path, "labels.csv", labels))
+    err = capsys.readouterr().err
+    if message is None:  # columns swapped by name only: the values no longer fit, so ids mismatch
+        assert code == 2 and "no label for id(s)" in err
+    else:
+        assert code == 2 and message in err
+
+
+def test_very_long_min_agreement_exits_2() -> None:
+    assert run_eval(FIXTURES / "labels.csv", "--min-agreement=0." + "0" * 5000) == 2
+    assert run_eval(FIXTURES / "labels.csv", "--min-agreement=1." + "0" * 5000 + "1") == 2
 
 
 def test_label_id_must_match_exactly(tmp_path: Path) -> None:

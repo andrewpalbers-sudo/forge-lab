@@ -21,7 +21,10 @@ class Agreement:
 def parse_min_agreement(text: str) -> Fraction:
     if not PLAIN_DECIMAL.fullmatch(text.strip()):
         raise InputError(f"--min-agreement must be a plain decimal from 0 to 1, got {text!r}")
-    exact = Fraction(text.strip())
+    try:
+        exact = Fraction(text.strip())
+    except ValueError as exc:  # e.g. more digits than int() accepts
+        raise InputError(f"--min-agreement is not a usable decimal: {text[:40]!r}") from exc
     if not 0 <= exact <= 1:
         raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}")
     return exact
