@@ -27,7 +27,7 @@ REASON_SEP = " : "
 MIN_REASON_WORDS = 4
 BANNED_REASON_START = re.compile(r"(same|no change|round)\b", re.IGNORECASE)
 WORD_RE = re.compile(r"\S*[A-Za-z0-9]\S*")  # a word is a token with a letter or digit
-SELF_CHECK_RE = re.compile(r"^Self-check: (\d+) ?/ ?(\d+)(?!\d|\.\d)", re.IGNORECASE)  # the line starts with it
+SELF_CHECK_RE = re.compile(r"^[-*>#_ ]*Self-check: (\d+) ?/ ?(\d+)(?!\d|\.\d)", re.IGNORECASE)  # starts its line, after any - * > # _ markers
 
 
 @dataclass

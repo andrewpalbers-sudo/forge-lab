@@ -175,6 +175,7 @@ def test_fg3_quoted_self_check_mid_line_is_ignored():
 @pytest.mark.parametrize("line, status", [
     ("Self-check: 7/7.5", "FAIL"), ("Self-check: 7.5/7", "FAIL"), ("Self-check: 7/70", "PASS"),
     ("Self-check: 7/7.", "PASS"), ("  Self-check:   6 / 7  (one miss)", "PASS"),
+    ("- Self-check: 6/7", "PASS"), ("**Self-check: 6/7**", "PASS"), ("**Self-check: 8/7**", "FAIL"),
 ])
 def test_fg3_needs_integers(line, status):
     assert statuses(with_self_check(line))["FG3"] == status
