@@ -25,7 +25,8 @@ python -m action_guard eval tests/fixtures/actions.csv tests/fixtures/labels.csv
 python -m pytest -q          # or, from the repo root: pytest projects/action-guard -q
 ```
 `decide` prints `id<TAB>verdict<TAB>tool<TAB>reason` per row in input order (or a JSON list of
-`id`, `tool`, `verdict`, `reason`) and exits 0. `eval` compares with a hand-written
+`id`, `tool`, `verdict`, `reason`) and exits 0. In text output, control characters in a field
+(newline, tab) are escaped, so a field can never add a line or column. `eval` compares with a hand-written
 `id,verdict` file, prints `agreement k/n` and one `disagree` line per mismatch, and exits 1
 when k/n is below `--min-agreement` (0 to 1, default 1.0).
 

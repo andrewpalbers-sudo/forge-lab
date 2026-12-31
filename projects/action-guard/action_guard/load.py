@@ -16,25 +16,27 @@ class InputError(Exception):
 
 def read_table(path: Path, columns: tuple[str, ...]) -> list[tuple[int, dict[str, str]]]:
     """Rows as (line number, record). The header must hold exactly `columns`, in any order."""
-    raw: list[list[str]] = []
+    raw: list[tuple[int, list[str], int]] = []  # (first line, fields, last line)
     try:
         with path.open(encoding="utf-8", newline="") as fh:
             reader = csv.reader(fh, strict=True)
             try:
-                raw.extend(reader)
+                for fields in reader:
+                    start = raw[-1][2] + 1 if raw else 1
+                    raw.append((start, fields, reader.line_num))
             except csv.Error as exc:
                 raise InputError(f"{path.name} line {reader.line_num}: malformed CSV: {exc}") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise InputError(f"cannot read {path}: {exc}") from exc
     if not raw:
         raise InputError(f"{path.name} line 1: empty file, expected header {','.join(columns)}")
-    header = raw[0]
+    header = raw[0][1]
     if len(header) != len(columns) or sorted(header) != sorted(columns):
         raise InputError(
             f"{path.name} line 1: header must be exactly {','.join(columns)}, got {','.join(header)}"
         )
     rows: list[tuple[int, dict[str, str]]] = []
-    for n, fields in enumerate(raw[1:], start=2):
+    for n, fields, _ in raw[1:]:
         if len(fields) != len(columns):
             raise InputError(f"{path.name} line {n}: {len(fields)} fields, expected {len(columns)}")
         rows.append((n, dict(zip(header, fields))))

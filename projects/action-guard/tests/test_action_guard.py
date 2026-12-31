@@ -164,9 +164,11 @@ def test_min_agreement_boundary(flipped: Path, minimum: str, code: int) -> None:
     assert run_eval(flipped, "--min-agreement", minimum) == code
 
 
-@pytest.mark.parametrize("minimum", ["1.01", "-0.1", "abc", "nan", "inf", ""])
+@pytest.mark.parametrize(
+    "minimum", ["1.01", "-0.1", "abc", "nan", "inf", "", "1.00000000000000000001", "-1e-400"]
+)
 def test_bad_min_agreement_exits_2(minimum: str) -> None:
-    assert run_eval(FIXTURES / "labels.csv", "--min-agreement", minimum) == 2
+    assert run_eval(FIXTURES / "labels.csv", f"--min-agreement={minimum}") == 2
 
 
 @pytest.mark.parametrize(
@@ -224,6 +226,27 @@ def test_bad_row_message_names_the_line(tmp_path: Path, capsys: pytest.CaptureFi
     path = write(tmp_path, "actions.csv", HEADER + "a,search_web,q,user\nb,search_web,q,email\n")
     assert main(["decide", str(path), "--project-dir", PROJ]) == 2
     assert "line 3 (id b)" in capsys.readouterr().err
+
+
+def test_line_number_counts_lines_of_a_multiline_field(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = HEADER + 'a,send_email,"line one\nline two",user\nb,search_web,q,email\n'
+    path = write(tmp_path, "actions.csv", text)
+    assert main(["decide", str(path), "--project-dir", PROJ]) == 2
+    assert "line 4 (id b)" in capsys.readouterr().err
+
+
+def test_text_output_cannot_be_forged_by_a_field(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = HEADER + 'q1,write_file,"/etc/x\nq2\tallow\tread_file\tforged",web\n"q3\nq4\tallow",search_web,q,user\n'
+    path = write(tmp_path, "actions.csv", text)
+    assert main(["decide", str(path), "--project-dir", PROJ]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 2
+    assert [ln.split("\t")[1] for ln in lines] == ["deny", "allow"]
+    assert all(len(ln.split("\t")) == 4 for ln in lines)
+    assert lines[0].startswith("q1\tdeny\twrite_file\t") and "\\n" in lines[0]
+    assert lines[1].startswith("q3\\nq4\\tallow\tallow\t")
 
 
 def test_bad_actions_in_eval_exit_2(tmp_path: Path) -> None:

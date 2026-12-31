@@ -1,4 +1,4 @@
-"""Lets `pytest projects/rubric-score` run from the repo root as well as from this folder."""
+"""Lets `pytest projects/action-guard` run from the repo root as well as from this folder."""
 import sys
 from pathlib import Path
 

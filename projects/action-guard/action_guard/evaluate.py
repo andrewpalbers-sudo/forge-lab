@@ -24,9 +24,12 @@ def parse_min_agreement(text: str) -> Fraction:
     if math.isnan(value) or not 0 <= value <= 1:
         raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}")
     try:
-        return Fraction(text.strip())
+        exact = Fraction(text.strip())
     except ValueError as exc:
         raise InputError(f"--min-agreement must be a decimal number, got {text!r}") from exc
+    if not 0 <= exact <= 1:
+        raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}")
+    return exact
 
 
 def compare(verdicts: list[Verdict], labels: dict[str, str]) -> Agreement:

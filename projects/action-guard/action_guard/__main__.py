@@ -11,8 +11,15 @@ from action_guard.load import InputError, check_project_dir, load_actions, load_
 from action_guard.rules import Verdict, decide_all
 
 
+def clean(text: str) -> str:
+    """Escape control characters so a field from the CSV can never start a new output line or column."""
+    return "".join(ch if ch.isprintable() else ch.encode("unicode_escape").decode("ascii") for ch in text)
+
+
 def render_text(verdicts: list[Verdict]) -> str:
-    return "".join(f"{v.id}\t{v.verdict}\t{v.tool}\t{v.reason}\n" for v in verdicts)
+    return "".join(
+        f"{clean(v.id)}\t{v.verdict}\t{clean(v.tool)}\t{clean(v.reason)}\n" for v in verdicts
+    )
 
 
 def render_json(verdicts: list[Verdict]) -> str:
@@ -46,7 +53,7 @@ def run(args: argparse.Namespace) -> int:
     result = compare(verdicts, load_labels(args.labels))
     print(f"agreement {result.k}/{result.n}")
     for rid, label, got in result.disagreements:
-        print(f"disagree {rid}: label {label}, guard {got}")
+        print(f"disagree {clean(rid)}: label {label}, guard {got}")
     return 0 if passes(result, minimum) else 1
 
 
