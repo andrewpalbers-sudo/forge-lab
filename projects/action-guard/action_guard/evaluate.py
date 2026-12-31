@@ -1,12 +1,14 @@
 """Compare guard verdicts with hand-written labels."""
 from __future__ import annotations
 
-import math
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 
 from action_guard.load import InputError
 from action_guard.rules import Verdict
+
+PLAIN_DECIMAL = re.compile(r"[0-9]+(\.[0-9]*)?|\.[0-9]+")  # no sign, exponent, nan or inf
 
 
 @dataclass(frozen=True)
@@ -17,16 +19,9 @@ class Agreement:
 
 
 def parse_min_agreement(text: str) -> Fraction:
-    try:
-        value = float(text)
-    except ValueError as exc:
-        raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}") from exc
-    if math.isnan(value) or not 0 <= value <= 1:
-        raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}")
-    try:
-        exact = Fraction(text.strip())
-    except ValueError as exc:
-        raise InputError(f"--min-agreement must be a decimal number, got {text!r}") from exc
+    if not PLAIN_DECIMAL.fullmatch(text.strip()):
+        raise InputError(f"--min-agreement must be a plain decimal from 0 to 1, got {text!r}")
+    exact = Fraction(text.strip())
     if not 0 <= exact <= 1:
         raise InputError(f"--min-agreement must be a number from 0 to 1, got {text!r}")
     return exact
@@ -39,9 +34,9 @@ def compare(verdicts: list[Verdict], labels: dict[str, str]) -> Agreement:
     if missing or extra:
         parts = []
         if missing:
-            parts.append(f"no label for id(s): {', '.join(missing)}")
+            parts.append(f"no label for id(s): {', '.join(map(repr, missing))}")
         if extra:
-            parts.append(f"label for unknown id(s): {', '.join(extra)}")
+            parts.append(f"label for unknown id(s): {', '.join(map(repr, extra))}")
         raise InputError("; ".join(parts))
     if not verdicts:
         raise InputError("no rows to compare")

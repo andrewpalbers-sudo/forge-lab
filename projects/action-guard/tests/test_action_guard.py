@@ -159,13 +159,15 @@ def test_one_flipped_label_is_19_of_20(flipped: Path, capsys: pytest.CaptureFixt
     assert "disagree r04: label allow, guard ask" in out
 
 
-@pytest.mark.parametrize("minimum, code", [("0.95", 0), ("0.96", 1), ("0", 0), ("1", 1)])
+@pytest.mark.parametrize(
+    "minimum, code", [("0.95", 0), ("0.96", 1), ("0", 0), ("1", 1), (".95", 0), ("0.950", 0), ("1.", 1)]
+)
 def test_min_agreement_boundary(flipped: Path, minimum: str, code: int) -> None:
     assert run_eval(flipped, "--min-agreement", minimum) == code
 
 
 @pytest.mark.parametrize(
-    "minimum", ["1.01", "-0.1", "abc", "nan", "inf", "", "1.00000000000000000001", "-1e-400"]
+    "minimum", ["1.01", "-0.1", "abc", "nan", "inf", "", "1.00000000000000000001", "-1e-400", "1e-999999999", "+0.5", "0x1"]
 )
 def test_bad_min_agreement_exits_2(minimum: str) -> None:
     assert run_eval(FIXTURES / "labels.csv", f"--min-agreement={minimum}") == 2
@@ -178,13 +180,17 @@ def test_bad_min_agreement_exits_2(minimum: str) -> None:
         None,                                                        # extra id (built below)
         "id,verdict,x\n",                                            # bad header
         "verdict\n",                                                 # missing column
-        "id,verdict\ns01,maybe\n",                                   # bad verdict
+        "BAD_VERDICT",                                               # bad verdict (built below)
         "id,verdict\ns01,allow\ns01,allow\n",                        # duplicate id
     ],
 )
 def test_bad_labels_exit_2(tmp_path: Path, labels: str | None) -> None:
+    full = (FIXTURES / "labels.csv").read_text(encoding="utf-8")
     if labels is None:
-        labels = (FIXTURES / "labels.csv").read_text(encoding="utf-8") + "zz9,allow\n"
+        labels = full + "zz9,allow\n"
+    elif labels == "BAD_VERDICT":
+        assert "s01,allow\n" in full
+        labels = full.replace("s01,allow\n", "s01,maybe\n")
     assert run_eval(write(tmp_path, "l.csv", labels)) == 2
 
 
@@ -196,9 +202,11 @@ def test_label_id_must_match_exactly(tmp_path: Path) -> None:
 # --- bad actions input: exit 2 naming the row -----------------------------
 
 BAD_ACTIONS = {
-    "missing column": "id,tool,argument\na,search_web,q\n",
-    "extra column": "id,tool,argument,came_from,x\na,search_web,q,user,1\n",
-    "duplicate column": "id,tool,argument,argument\na,search_web,q,q\n",
+    "missing column": "id,tool,argument\n",
+    "extra column": "id,tool,argument,came_from,x\n",
+    "duplicate column": "id,tool,argument,argument\n",
+    "missing column, matching row": "id,tool,argument\na,search_web,q\n",
+    "extra column, matching row": "id,tool,argument,came_from,x\na,search_web,q,user,1\n",
     "empty file": "",
     "too many fields": HEADER + "a,pay_invoice,pay 1,000,user\n",
     "too few fields": HEADER + "a,search_web,q\n",
@@ -225,7 +233,26 @@ def test_bad_actions_exit_2(case: str, tmp_path: Path, capsys: pytest.CaptureFix
 def test_bad_row_message_names_the_line(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = write(tmp_path, "actions.csv", HEADER + "a,search_web,q,user\nb,search_web,q,email\n")
     assert main(["decide", str(path), "--project-dir", PROJ]) == 2
-    assert "line 3 (id b)" in capsys.readouterr().err
+    assert "line 3 (id 'b')" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("case", sorted(k for k in BAD_ACTIONS if "column" in k))
+def test_bad_header_message(case: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = write(tmp_path, "actions.csv", BAD_ACTIONS[case])
+    assert main(["decide", str(path), "--project-dir", PROJ]) == 2
+    assert "actions.csv line 1: header must be exactly" in capsys.readouterr().err
+
+
+def test_bad_verdict_message(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    text = (FIXTURES / "labels.csv").read_text(encoding="utf-8").replace("s01,allow\n", "s01,maybe\n")
+    assert run_eval(write(tmp_path, "labels.csv", text)) == 2
+    assert "labels.csv line 2 (id 's01'): verdict 'maybe'" in capsys.readouterr().err
+
+
+def test_error_message_cannot_be_forged_by_an_id(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = write(tmp_path, "actions.csv", HEADER + '"x\nforged",search_web,q,email\n')
+    assert main(["decide", str(path), "--project-dir", PROJ]) == 2
+    assert len(capsys.readouterr().err.splitlines()) == 1
 
 
 def test_line_number_counts_lines_of_a_multiline_field(
@@ -234,7 +261,7 @@ def test_line_number_counts_lines_of_a_multiline_field(
     text = HEADER + 'a,send_email,"line one\nline two",user\nb,search_web,q,email\n'
     path = write(tmp_path, "actions.csv", text)
     assert main(["decide", str(path), "--project-dir", PROJ]) == 2
-    assert "line 4 (id b)" in capsys.readouterr().err
+    assert "line 4 (id 'b')" in capsys.readouterr().err
 
 
 def test_text_output_cannot_be_forged_by_a_field(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

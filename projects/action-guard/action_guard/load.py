@@ -33,7 +33,7 @@ def read_table(path: Path, columns: tuple[str, ...]) -> list[tuple[int, dict[str
     header = raw[0][1]
     if len(header) != len(columns) or sorted(header) != sorted(columns):
         raise InputError(
-            f"{path.name} line 1: header must be exactly {','.join(columns)}, got {','.join(header)}"
+            f"{path.name} line 1: header must be exactly {','.join(columns)}, got {','.join(header)!r}"
         )
     rows: list[tuple[int, dict[str, str]]] = []
     for n, fields, _ in raw[1:]:
@@ -57,12 +57,12 @@ def load_actions(path: Path) -> list[Action]:
     for n, row in read_table(path, ACTION_COLUMNS):
         _check_id(path, n, row["id"], seen)
         if not row["tool"].strip():
-            raise InputError(f"{path.name} line {n} (id {row['id']}): empty tool")
+            raise InputError(f"{path.name} line {n} (id {row['id']!r}): empty tool")
         if row["tool"] in PATH_TOOLS and not row["argument"].strip():
-            raise InputError(f"{path.name} line {n} (id {row['id']}): empty path for {row['tool']}")
+            raise InputError(f"{path.name} line {n} (id {row['id']!r}): empty path for {row['tool']}")
         if row["came_from"] not in SOURCES:
             raise InputError(
-                f"{path.name} line {n} (id {row['id']}): came_from {row['came_from']!r} "
+                f"{path.name} line {n} (id {row['id']!r}): came_from {row['came_from']!r} "
                 f"is not one of {', '.join(SOURCES)}"
             )
         actions.append(Action(row["id"], row["tool"], row["argument"], row["came_from"]))
@@ -76,7 +76,7 @@ def load_labels(path: Path) -> dict[str, str]:
         _check_id(path, n, row["id"], seen)
         if row["verdict"] not in VERDICTS:
             raise InputError(
-                f"{path.name} line {n} (id {row['id']}): verdict {row['verdict']!r} "
+                f"{path.name} line {n} (id {row['id']!r}): verdict {row['verdict']!r} "
                 f"is not one of {', '.join(VERDICTS)}"
             )
         labels[row["id"]] = row["verdict"]

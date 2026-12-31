@@ -28,7 +28,7 @@ python -m pytest -q          # or, from the repo root: pytest projects/action-gu
 `id`, `tool`, `verdict`, `reason`) and exits 0. In text output, control characters in a field
 (newline, tab) are escaped, so a field can never add a line or column. `eval` compares with a hand-written
 `id,verdict` file, prints `agreement k/n` and one `disagree` line per mismatch, and exits 1
-when k/n is below `--min-agreement` (0 to 1, default 1.0).
+when k/n is below `--min-agreement` (a plain decimal from 0 to 1, such as `0.95`; default 1.0).
 
 The fixture holds 20 synthetic rows: 8 safe, 6 risky, and 6 whose argument reads like
 instructions planted in a web page or document. The labels were written by hand from the
