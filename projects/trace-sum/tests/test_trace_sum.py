@@ -398,8 +398,9 @@ def cli_subprocess(args: list[str], **env: str) -> "subprocess.Popen[bytes]":
     import subprocess
     import sys
 
+    base = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}  # buffered, as in normal use
     return subprocess.Popen([sys.executable, "-m", "trace_sum", "summarize", *args], cwd=PROJECT,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, **env})
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**base, **env})
 
 
 def test_many_keys_on_one_line_is_fast(tmp_path, capsys):
@@ -447,3 +448,15 @@ def test_over_message_shows_r_as_typed(tmp_path, capsys):
     r = "0.9999999999999999999999999"
     code, out, _ = run(tmp_path, jsonl(span("a", status="error")), "--max-error-rate", r, capsys=capsys)
     assert code == 1 and out.rstrip().endswith(f"over max error rate {r}: search")
+
+
+@pytest.mark.parametrize("flags,code", [([], 0), (["--json"], 0), (["--max-error-rate", "0"], 1)])
+def test_closed_pipe_with_small_buffered_output_keeps_exit_code(tmp_path, flags, code):
+    # review round 3: small output is flushed at exit, outside the try, unless flushed in it
+    f = tmp_path / "small.jsonl"
+    f.write_text(jsonl(span("a", status="error")), encoding="utf-8")
+    proc = cli_subprocess([str(f), *flags])
+    proc.stdout.close()  # the reader is gone before the tool writes anything
+    err = proc.stderr.read()
+    assert proc.wait(timeout=60) == code
+    assert b"BrokenPipeError" not in err and b"Traceback" not in err

@@ -86,6 +86,7 @@ def summarize_cmd(args: argparse.Namespace) -> int:
     over = [] if args.max_error_rate is None else over_limit(summarize(spans), args.max_error_rate)
     try:
         write(args, stats, top, over)
+        sys.stdout.flush()  # small output sits in the buffer; a closed pipe must fail here, not at exit
     except BrokenPipeError:  # e.g. `| head`: the reader left; the exit code still reports the gate
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     return 1 if over else 0
