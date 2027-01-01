@@ -334,3 +334,55 @@ def test_invalid_utf8_exits_2(tmp_path, capsys):
     f = tmp_path / "bad.jsonl"
     f.write_bytes(b'{"name": "\xff"}\n')
     assert main(["summarize", str(f)]) == 2
+
+
+# --- review round 1: input that crashed, hung or drifted --------------------------------
+
+
+@pytest.mark.parametrize("const", ["NaN", "Infinity", "-Infinity"])
+def test_nan_or_infinity_anywhere_exits_2(tmp_path, capsys, const):
+    raw = json.dumps(span("a"))[:-1] + f', "x": {const}}}\n'
+    assert_exit_2(tmp_path, capsys, raw, line=1, words="invalid JSON")
+
+
+def test_deep_nesting_exits_2_not_a_traceback(tmp_path, capsys):
+    assert_exit_2(tmp_path, capsys, jsonl(span("a")) + "[" * 200000 + "\n", line=2, words="invalid JSON")
+
+
+@pytest.mark.parametrize("field", ["trace_id", "span_id", "name", "status"])
+def test_lone_surrogate_exits_2(tmp_path, capsys, field):
+    raw = json.dumps(with_field(field, "x\ud800"))  # ensure_ascii writes it as \\ud800
+    assert "\\ud800" in raw
+    assert_exit_2(tmp_path, capsys, raw + "\n", line=1, words="unpaired surrogate")
+
+
+def test_paired_surrogates_are_fine(tmp_path, capsys):
+    data = as_json(tmp_path, jsonl(span("a", name="tool \U0001F600")), capsys)
+    assert data["names"][0]["name"] == "tool \U0001F600"
+
+
+@pytest.mark.parametrize("field,value", [("end_ms", 10**15 + 1), ("start_ms", -(10**15) - 1)])
+def test_timestamp_out_of_range_exits_2(tmp_path, capsys, field, value):
+    assert_exit_2(tmp_path, capsys, jsonl(with_field(field, value)), line=1, words="must be between")
+
+
+def test_huge_integer_literal_exits_2(tmp_path, capsys):
+    raw = json.dumps(span("a"))[:-1].replace('"end_ms": 100', '"end_ms": ' + "9" * 4400) + "}\n"
+    assert "9" * 4400 in raw
+    assert_exit_2(tmp_path, capsys, raw, line=1, words="invalid JSON")
+
+
+def test_widest_range_keeps_json_equal_to_table(tmp_path, capsys):
+    lo, hi = -(10**15), 10**15
+    text = jsonl(span("a", dur=hi - lo, start=lo), span("b", dur=hi - lo - 1, start=lo))
+    _, table, _ = run(tmp_path, text, capsys=capsys)
+    assert table.splitlines()[1].split()[4] == "1999999999999999.5"
+    data = as_json(tmp_path, text, capsys)
+    assert data["names"][0]["median_ms"] == float("1999999999999999.5") == 1999999999999999.5
+    assert repr(data["names"][0]["median_ms"]) == "1999999999999999.5"
+
+
+@pytest.mark.parametrize("bad", ["1e999999999", "1e-999999999", "0." + "0" * 31 + "1", "1e1000"])
+def test_huge_rate_text_exits_2_fast(tmp_path, capsys, bad):
+    code, out, err = run(tmp_path, jsonl(span("a")), "--max-error-rate", bad, capsys=capsys)
+    assert code == 2 and out == "" and "--max-error-rate" in err

@@ -1,4 +1,4 @@
-"""Lets `pytest projects/forge-grade` run from the repo root as well as from this folder."""
+"""Lets `pytest projects/trace-sum` run from the repo root as well as from this folder."""
 import sys
 from pathlib import Path
 

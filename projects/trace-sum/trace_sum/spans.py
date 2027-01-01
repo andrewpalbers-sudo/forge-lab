@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 
 STATUSES = ("ok", "error")
 ID_FIELDS = ("trace_id", "span_id")
 TIME_FIELDS = ("start_ms", "end_ms")
+# |ms| <= 10**15 (about 31,000 years) keeps every median, including an x.5 one, exact as a JSON float
+MAX_ABS_MS = 10**15
+SURROGATE = re.compile(r"[\ud800-\udfff]")
 
 
 class SpanError(ValueError):
@@ -59,6 +63,10 @@ def _no_duplicate_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     return dict(pairs)
 
 
+def _no_constants(name: str) -> object:
+    raise ValueError(f"{name} is not valid JSON")
+
+
 def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -66,9 +74,11 @@ def _is_int(value: object) -> bool:
 def parse_span(raw: str, line: int) -> Span:
     """One span from one line of text, or SpanError naming the line."""
     try:
-        obj = json.loads(raw, object_pairs_hook=_no_duplicate_keys)
-    except ValueError as e:  # JSONDecodeError and duplicate keys
+        obj = json.loads(raw, object_pairs_hook=_no_duplicate_keys, parse_constant=_no_constants)
+    except ValueError as e:  # JSONDecodeError, duplicate keys, NaN and Infinity
         raise SpanError(line, f"invalid JSON ({e})") from None
+    except RecursionError:
+        raise SpanError(line, "invalid JSON (nested too deeply)") from None
     if not isinstance(obj, dict):
         raise SpanError(line, f"expected a JSON object, got {type(obj).__name__}")
     for key in (*ID_FIELDS, "name", "status"):
@@ -76,6 +86,8 @@ def parse_span(raw: str, line: int) -> Span:
             raise SpanError(line, f"missing field {key!r}")
         if not isinstance(obj[key], str):
             raise SpanError(line, f"{key!r} must be a string")
+        if SURROGATE.search(obj[key]):
+            raise SpanError(line, f"{key!r} holds an unpaired surrogate (not valid text)")
     for key in ID_FIELDS + ("name",):
         if not obj[key].strip():
             raise SpanError(line, f"{key!r} must not be empty")
@@ -84,6 +96,8 @@ def parse_span(raw: str, line: int) -> Span:
             raise SpanError(line, f"missing field {key!r}")
         if not _is_int(obj[key]):
             raise SpanError(line, f"{key!r} must be an integer")
+        if abs(obj[key]) > MAX_ABS_MS:
+            raise SpanError(line, f"{key!r} must be between -{MAX_ABS_MS} and {MAX_ABS_MS}")
     if obj["end_ms"] < obj["start_ms"]:
         raise SpanError(line, "end_ms is before start_ms")
     if obj["status"] not in STATUSES:

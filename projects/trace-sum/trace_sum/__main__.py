@@ -14,7 +14,8 @@ from pathlib import Path
 
 from .spans import NameStats, Span, SpanError, over_limit, read_spans, rounded, slowest, summarize
 
-RATE = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # plain decimal, optional exponent
+# plain decimal, optional exponent of at most 3 digits (a huge exponent would make Fraction hang)
+RATE = re.compile(r"(?:[0-9]{1,30}(?:\.[0-9]{0,30})?|\.[0-9]{1,30})(?:[eE][+-]?[0-9]{1,3})?")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
