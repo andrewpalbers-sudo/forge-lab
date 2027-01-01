@@ -13,8 +13,8 @@ from fractions import Fraction
 from pathlib import Path
 
 COLUMNS = ("app_id", "monthly_income", "rent", "id_provided", "signed")
-AMOUNT = re.compile(r"(\d{1,12})(?:\.(\d{1,2}))?")
-RATIO = re.compile(r"\d{1,6}(?:\.\d{1,6})?")
+AMOUNT = re.compile(r"([0-9]{1,12})(?:\.([0-9]{1,2}))?")  # ASCII digits only
+RATIO = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6})?")
 YES_NO = ("yes", "no")
 
 
@@ -58,7 +58,7 @@ def _check_header(header: list[str]) -> None:
     dupes = sorted({c for c in header if header.count(c) > 1})
     missing = [c for c in COLUMNS if c not in header]
     extra = [c for c in header if c not in COLUMNS]
-    problems = [f"{label}: {', '.join(cols)}" for label, cols in
+    problems = [f"{label}: {', '.join(c or repr(c) for c in cols)}" for label, cols in
                 (("duplicate column", dupes), ("missing column", missing), ("extra column", extra)) if cols]
     if problems:
         raise InputError("header " + "; ".join(problems) + f" (expected exactly {','.join(COLUMNS)})")

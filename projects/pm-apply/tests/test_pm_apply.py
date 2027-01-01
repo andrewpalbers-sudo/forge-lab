@@ -266,3 +266,28 @@ def test_columns_in_another_order(capsys, tmp_path):
 def test_no_applications_exits_0(capsys, tmp_path):
     code, out = run(capsys, write(tmp_path, []))
     assert code == 0 and out["applications"] == []
+
+
+@pytest.mark.parametrize("income", ["\uff13000", "\u0663000", "3000.\uff10\uff10"])
+def test_non_ascii_digits_are_bad_amounts(capsys, tmp_path, income):
+    assert "monthly_income: bad amount" in bad(capsys, write(tmp_path, [f"a1,{income},1000,yes,yes"]))
+
+
+def test_non_ascii_digit_min_ratio_is_bad(capsys, tmp_path):
+    assert "--min-ratio" in bad(capsys, write(tmp_path, ["a1,3000,1000,yes,yes"]), "--min-ratio", "\u0663")
+
+
+def test_trailing_comma_header_names_the_empty_column(capsys, tmp_path):
+    assert "extra column: ''" in bad(capsys, write(tmp_path, [], header=HEADER + ","))
+
+
+def test_text_output_on_an_ascii_terminal_does_not_crash(tmp_path):
+    import os
+    import subprocess
+    import sys
+    path = write(tmp_path, ["\u00e91,3000,1000,yes,yes"])
+    env = {**os.environ, "PYTHONIOENCODING": "ascii"}
+    proc = subprocess.run([sys.executable, "-m", "pm_apply", "check", str(path)], capture_output=True,
+                          text=True, encoding="ascii", env=env, cwd=Path(__file__).parents[1])
+    assert proc.returncode == 0, proc.stderr
+    assert "\\xe91\tOK" in proc.stdout

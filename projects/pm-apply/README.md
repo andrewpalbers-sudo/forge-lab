@@ -7,8 +7,8 @@ pm-vendors and pm-approvals); independent of all of them.
 
 ## Rules
 - `applications.csv` has exactly the columns `app_id,monthly_income,rent,id_provided,signed`
-  (any order). Money is dollars with at most two decimals (`1000`, `1000.5`, `1000.50`; no `$`,
-  commas or signs), read as integer cents. `id_provided` and `signed` are `yes` or `no`
+  (any order). Money is dollars with at most two decimals (`1000`, `1000.5`, `1000.50`; ASCII digits,
+  at most 12 before the point; no `$`, commas or signs), read as integer cents. `id_provided` and `signed` are `yes` or `no`
   (lowercase). Surrounding spaces are trimmed; blank lines are skipped.
 - **INCOMPLETE** when any field is blank (`missing_field:<name>`, in column order),
   `id_provided` is `no` (`no_id`) or `signed` is `no` (`unsigned`).
