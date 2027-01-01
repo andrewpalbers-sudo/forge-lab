@@ -386,3 +386,64 @@ def test_widest_range_keeps_json_equal_to_table(tmp_path, capsys):
 def test_huge_rate_text_exits_2_fast(tmp_path, capsys, bad):
     code, out, err = run(tmp_path, jsonl(span("a")), "--max-error-rate", bad, capsys=capsys)
     assert code == 2 and out == "" and "--max-error-rate" in err
+
+
+# --- review round 2: many keys, closed pipe, non-UTF-8 stdout, escapes, R text ------------
+
+PROJECT = Path(__file__).parent.parent
+
+
+def cli_subprocess(args: list[str], **env: str) -> "subprocess.Popen[bytes]":
+    import os
+    import subprocess
+    import sys
+
+    return subprocess.Popen([sys.executable, "-m", "trace_sum", "summarize", *args], cwd=PROJECT,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, **env})
+
+
+def test_many_keys_on_one_line_is_fast(tmp_path, capsys):
+    import time
+
+    extra = {f"k{i}": 1 for i in range(100_000)}
+    start = time.monotonic()
+    code, _, _ = run(tmp_path, jsonl(span("a", **extra)), capsys=capsys)
+    assert code == 0 and time.monotonic() - start < 5
+
+
+def test_duplicate_key_found_among_many(tmp_path, capsys):
+    raw = json.dumps(span("a", **{f"k{i}": 1 for i in range(1000)}))[:-1] + ', "k500": 2}\n'
+    assert_exit_2(tmp_path, capsys, raw, line=1, words="duplicate key 'k500'")
+
+
+def test_closed_pipe_keeps_exit_code_and_prints_no_traceback(tmp_path):
+    f = tmp_path / "big.jsonl"
+    f.write_text(jsonl(*(span(f"s{i}", name=f"tool{i:05d}") for i in range(20_000))), encoding="utf-8")
+    proc = cli_subprocess([str(f)])
+    proc.stdout.readline()
+    proc.stdout.close()  # like `| head -1`
+    err = proc.stderr.read()
+    assert proc.wait(timeout=60) == 0
+    assert b"Traceback" not in err
+
+
+def test_ascii_stdout_does_not_crash(tmp_path):
+    f = tmp_path / "cafe.jsonl"
+    f.write_text(jsonl(span("a", name="caf\u00e9")), encoding="utf-8")
+    proc = cli_subprocess([str(f)], PYTHONIOENCODING="ascii")
+    out, err = proc.communicate(timeout=60)
+    assert proc.returncode == 0 and b"Traceback" not in err
+    assert b"caf\\xe9" in out
+
+
+@pytest.mark.parametrize("char,shown", [("\x9b", "\\x9b"), ("\x85", "\\x85"), ("\u2028", "\\u2028"),
+                                        ("\u2029", "\\u2029"), ("\x1b", "\\x1b"), ("\x7f", "\\x7f")])
+def test_c1_and_line_separators_are_escaped(tmp_path, capsys, char, shown):
+    code, out, _ = run(tmp_path, jsonl(span("a", name=f"a{char}2J")), capsys=capsys)
+    assert code == 0 and f"a{shown}2J" in out and char not in out
+
+
+def test_over_message_shows_r_as_typed(tmp_path, capsys):
+    r = "0.9999999999999999999999999"
+    code, out, _ = run(tmp_path, jsonl(span("a", status="error")), "--max-error-rate", r, capsys=capsys)
+    assert code == 1 and out.rstrip().endswith(f"over max error rate {r}: search")
