@@ -16,6 +16,8 @@ Newest last. Every Builder run reads Lessons and the last 3 entries first.
 - A guard that depends on parsed input must fail closed: when any part of the input is ambiguous, hold the whole item instead of acting on the readable part (Gatekeeper rejection of #20).
 - Scout tasks: keep one rule family per task, and write every rule's boundary values, exit codes and a must-not-match case into the Done check; sprawling tasks failed three review rounds in #33 and #34.
 - Any tool that reads a CSV with money or ids must reject a duplicate header, a row with extra or missing fields (DictReader hides both: an unquoted `1,000` becomes $1) and catch `csv.Error` as exit 2; a Scout task that reads a CSV lists those exit-2 cases in its Done check (F31, F32, F33, Gatekeeper round 2 on #40).
+- A CLI whose exit 1 is a gate must never exit 1 by accident: set stdout to `errors="backslashreplace"`, test a closed pipe and a non-UTF-8 stdout, reject NaN, duplicate keys and deep nesting in JSON, and use `[0-9]`, not `\d`, for money and ratios (F37, F38).
+- Each exit-2 test must fail when only its own check is removed (a header-only file for a header error; for strict CSV use a field a lenient reader turns into valid data, like `"3000"0`), and a tool that prints CSV fields must escape control characters (F34, F35, F38).
 
 ## 2026-12-10 - SETUP - DONE
 Forge control plane created by Claude in chat with Andrew: FORGE.md, forge_check.py (9 tests), CI, TASK.md with F1-F3, BACKLOG.md.
@@ -180,4 +182,48 @@ Lesson: when a test proves "X is excluded", give the excluded item a value that 
 PR: this scout PR | Cycles: 1 | Checks: forge_check --kind scout, root tests | Reviewer: n/a (task text)
 Folded 3 progress files, marked F31-F33 done, added F35-F38 and a CSV lesson, added 6 SHOWCASE lines for merged PRs (forge-lab #37-#39, doc-assistant #30-#32). Scout PRs #33, #34 and doc-assistant #29 are still at round 3 with `needs-andrew`; proposal #36 is already open, so no new proposal this run.
 Friction: forge-lab had no ready task on main (F9 and F34 have open PRs), so the queue was empty until this PR merges.
+Lesson: none
+
+## 2026-12-28 - F34 - DONE
+PR: (this PR) | Cycles: 5 | Checks: tests root 36/36 + pm-approvals 82/82 (every project passes), done-check pass, forge_check pass | Reviewer: NOT APPROVED (numeric job_id matched inside `$500.00`; `$1,250.00,000`, `$500k`, `$ 900` slipped past the amount check; `APPROVE J7` accepted; lax CSV quoting), then APPROVED
+New `projects/pm-approvals/`: LLM-drafted owner approval requests kept only if code finds the whole-token job_id, the vendor, `$1,250.00`-formatted estimate and limit, no other amount, and no reply line for another job; otherwise a fixed template with the reasons. Imports no network or mail module (AST-scanned). Same run fixed doc-assistant scout PR #29 (round 2: T25 intro example).
+Friction: 19 mutations (one per rule) each fail at least one test; three survived the first pass because their bad-input rows also broke another rule. Other job ids written outside an APPROVE/DECLINE line are not detected (id format unknown); documented in the README.
+Lesson: a fact check over generated text must fail closed: every `$` must start a readable amount, and look for ids only after blanking amounts out of the text.
+
+## 2026-12-29 - F34 - FIX
+PR: #40 | Cycles: 3 | Checks: tests root 36/36 + pm-approvals 82/82 (every project passes), done-check pass, forge_check pass | Reviewer: NOT APPROVED (with the blank-field exit 2 gone, a blank job_id or vendor passed vacuously), then APPROVED after that fix
+Round-1 fix: dropped the APPROVE/DECLINE reply-id rule (a draft saying "please approve the repair" fell back) and the exit-2 checks outside the task's list (job_id characters, blank or multi-line text fields). New tests: drafts with the word approve and no id stay `model`; those rows now parse; a blank job_id or vendor sends the draft to `fallback` instead of passing. The 8 new approve and parse tests fail on the round-1 code.
+Friction: the build reviewer asked for the reply-id rule that the Gatekeeper's reviewer then rejected as out of scope. Not fixed, from the reviewer: a job `J1` counts as present in a draft that names only `J1.2`, now that ids may hold any characters.
+Lesson: when you remove an input check, find every later check that relied on it (here, blank text made a substring check pass vacuously); when a reviewer asks for a rule the task doesn't name, check it against the task's exact reject list.
+
+## 2026-12-30 - F34 - FIX
+PR: #40 | Cycles: 4 | Checks: tests 94/94 pm-approvals + 36/36 root, done-check pass, forge_check pass | Reviewer: APPROVED (after 1 NOT: non-strict CSV let a stray quote swallow rows)
+Friction: Round-2 item 2 asked to drop CSV quoting errors; doing so let a stray quote silently merge rows and shift amounts, so broken quoting is kept and reported as a bad amount instead. `"D"x` in a text field now exits 2 too.
+Lesson: Before relaxing a parser to accept more input, feed it input that should be rejected (a stray quote spanning rows) and check that no row is lost.
+
+## 2026-12-31 - F35 - DONE
+PR: #42 | Cycles: 9 | Checks: root tests 36/36, action-guard 97/97, done-check pass (agreement 20/20), forge_check pass | Reviewer: NOT APPROVED x3 (sonnet, blind), every item fixed with a test; review limit reached, so the round-3 fixes are unreviewed
+Friction: Every open PR (#20, #29, #33, #34) is at round 3 and waits on Andrew, so no fix work was eligible. Review 1 found a CSV field with a newline could forge a verdict line in text output; review 2 found header tests that passed through the field-count check instead of the header check; review 3 found labels-file tests with the same gap and a 5000-digit --min-agreement crash.
+Lesson: A tool that prints CSV fields line by line must escape control characters, and each exit-2 test must fail when only its own check is removed (header-only files for header errors).
+
+## 2026-12-31 - F36 - DONE
+PR: see [loop] F36 | Cycles: 5 | Checks: tests root 36/36 + forge-grade 56/56 (all projects pass), done-check pass, forge_check pass | Reviewer: NOT APPROVED, then APPROVED
+Friction: the first review found 4 gaps outside the happy path: an invented SKIP for a section with no items, `7/7.5` read as 7/7, a quoted mid-line Self-check counted, and a repeated heading silently dropped.
+Lesson: for a text-report grader, test repeated headings, a BOM, non-integer numbers and quoted look-alike lines before review; add no SKIP or FAIL rule the task doesn't list unless it fails closed, and say so in the PR body.
+
+## 2027-01-01 - F37 - DONE
+PR: see [loop] F37 | Cycles: 6 | Checks: tests root 36/36 + trace-sum 111/111 (all projects pass), done-check pass, forge_check pass | Reviewer: NOT APPROVED x3 (sonnet, blind), every item fixed with a test; review limit reached, so the round-3 fix (flush stdout inside the broken-pipe guard) is unreviewed
+Friction: All Done check items passed first time; every rejection was robustness outside the spec: NaN/Infinity, deep nesting, lone surrogates, 4300-digit ints, a huge R exponent hanging Fraction, a quadratic duplicate-key check, a closed pipe or ASCII stdout exiting 1 (which reads as a gate failure). The sandbox sets PYTHONUNBUFFERED=1, which hid the small-output broken-pipe case.
+Lesson: For any CLI whose exit 1 is a gate, test before review that no input, closed pipe (small buffered output, PYTHONUNBUFFERED unset) or non-UTF-8 stdout can exit 1, and that json.loads rejects NaN, duplicate keys and deep nesting.
+
+## 2027-01-01 - F38 - DONE
+PR: #45 | Cycles: 6 | Checks: root tests 36/36, pm-apply 69/69, done-check pass, forge_check pass | Reviewer: NOT APPROVED then APPROVED (sonnet, blind)
+Friction: No fix work eligible: #20, #29, #33, #34 wait on Andrew (round 3) and #35, #44 await the Gatekeeper. F38 was the only ready task. A csv.Error test built on `"3000"x` still passed with strict mode off (the lenient read failed later as a bad amount); `"3000"0`, which a lenient reader turns into a valid 30000, fixed it. Review 1 found that text output crashed (exit 1, which reads as REVIEW) on an ASCII terminal, and that `\d` accepted fullwidth digits as amounts; both fixed with tests.
+Lesson: Use `[0-9]`, not `\d`, for money and ratios (`\d` accepts fullwidth and Arabic digits), and set stdout to `errors="backslashreplace"` so printing user text can never crash into exit 1. To test that a CSV is read in strict mode, use a malformed field the lenient reader turns into valid data (`"3000"0` becomes 30000), so only the strict check can catch it.
+Calls: no-applications file exits 0; blank lines skipped; columns in any order; yes/no is lowercase only; --min-ratio is a plain decimal of up to six digits each side.
+
+## 2027-01-01 - SCOUT - DONE
+PR: this scout PR | Cycles: 1 | Checks: forge_check --kind scout, root tests | Reviewer: n/a (task text)
+Folded 7 progress files, marked F34-F38 done, added F39-F42, promoted 2 lessons (15 now), added 7 SHOWCASE lines (forge-lab #40, #42-#45; doc-assistant #34, #35). Stuck items for Andrew: forge-lab #20, #33, #34, #36; doc-assistant #29 (superseded by the new T29 and T30 in doc-assistant scout PR #36). No proposal this run: F34 rejections repeat across rounds but the open proposal #36 already covers them.
+Friction: both queues were empty at the start; the 6-task cap means doc-assistant gets 2 of 6 and stays under its 4-task target.
 Lesson: none
